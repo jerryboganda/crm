@@ -33,6 +33,7 @@ test.beforeAll(async () => {
   server = await fakeChatwoot('channels-platform-token');
   await new Promise<void>((resolve) => meta.listen(0, '127.0.0.1', resolve));
   process.env.CRM_CHATWOOT_URL = server.url;
+  process.env.CRM_TELEGRAM_API = server.url;
   process.env.CRM_CHATWOOT_PUBLIC_URL = 'https://chat.example.test';
   process.env.CRM_CHATWOOT_PLATFORM_TOKEN = 'channels-platform-token';
   process.env.CRM_META_GRAPH_URL = `http://127.0.0.1:${(meta.address() as AddressInfo).port}`;
@@ -40,6 +41,7 @@ test.beforeAll(async () => {
 test.afterAll(async () => {
   for (const name of [
     'CRM_CHATWOOT_URL',
+    'CRM_TELEGRAM_API',
     'CRM_CHATWOOT_PUBLIC_URL',
     'CRM_CHATWOOT_PLATFORM_TOKEN',
     'CRM_META_GRAPH_URL',
@@ -382,4 +384,17 @@ test('S2.06 · a refusal by the number’s owner is shown, and other deliveries 
   ).rejects.toMatchObject({
     code: 'historyLate',
   });
+});
+
+test('C5 · a Telegram bot that another system uses is left alone unless the owner says to move it', async () => {
+  const { act } = await shop('Bot shop');
+  const token = `7654321:${'D'.repeat(35)}`;
+  const connect = { action: 'connect-telegram', name: 'Sales bot', token };
+  server.botHooks.set(token, 'https://bots.example.org/hook');
+  const before = server.requests.length;
+  await expect(act(connect)).rejects.toMatchObject({ code: 'botInUse' });
+  // Nothing was asked of the message server, so the other system still gets the bot's messages.
+  expect(server.requests.slice(before).filter(({ call }) => call.startsWith('POST'))).toEqual([]);
+  const settings = await act({ ...connect, takeOver: true });
+  expect(settings.channels.filter(({ kind }) => kind === 'telegram')).toHaveLength(1);
 });

@@ -108,7 +108,9 @@ ${table(
   ['Wait', 'Measured', 'p50', 'p95', 'p99', 'Longest'],
   [
     spread('To the person who answers', waits.screen),
-    spread('To everyone else who saw the new customer in the shared queue', waits.others),
+    ...(run.assign
+      ? [spread('From a new message arriving to the app giving the chat to a person', waits.assigned)]
+      : [spread('To everyone else who saw the new customer in the shared queue', waits.others)]),
     ...(settings.browsers
       ? [spread(`Drawn on the page of ${settings.browsers} real browsers`, waits.drawn)]
       : []),
@@ -162,6 +164,9 @@ ${table(
     ['Database connections', use.connections.first, use.connections.last, use.connections.most],
     ['Of these at work at one moment', use.active.first, use.active.last, use.active.most],
     ['Of these waiting for a lock', use.locked.first, use.locked.last, use.locked.most],
+    ...(use.queue
+      ? [['Oldest job waiting for a worker, ms', use.queue.first, use.queue.last, use.queue.most]]
+      : []),
   ],
 )}
 
@@ -171,9 +176,17 @@ The app used ${use.app.cores} processor cores on average and the worker ${use.wo
 
 - Real: the production build of the app, the worker, PostgreSQL, sign-in, permissions, and every request that a person's screen makes.
 - The people are programs. They send the requests of the app's own screens, hold the live line, reload when something changes, and say when they write. They do not draw anything.${settings.browsers ? ` ${settings.browsers} of them also had the app open in a real Chromium, which gives the drawn figure.` : ''}
-- Every second message comes from a new customer, whom all people see in the shared queue until one takes the chat. The other half are customers who write again. Sharing chats out by itself is off.
+- ${
+    run.assign
+      ? 'Every second message comes from a new customer. The app gives each new chat to one person by itself, and that person answers. The other half are customers who write again.'
+      : 'Every second message comes from a new customer, whom all people see in the shared queue until one takes the chat. The other half are customers who write again. Sharing chats out by itself is off.'
+  }
 - The business already had ${number.format(settings.customers)} customers with ten messages each.
-- The message server is a stand-in on the same machine. It signs its reports like the real one and gives four for each reply. WhatsApp, the internet, the proxy and HTTPS are not part of this.
+- The message server is a stand-in on the same machine. It signs its reports like the real one and gives four for each reply. ${
+    run.through
+      ? 'Every request went through a proxy with HTTPS on the same machine. WhatsApp and the internet are not part of this.'
+      : 'WhatsApp, the internet, the proxy and HTTPS are not part of this.'
+  }
 - Everything runs on one machine, so the people take processor time from the server.
 - Phones and laptops of real people have not been tried.
 ${problems.length ? `\n## Seen during the run\n\n${problems.map((problem) => `- ${problem}`).join('\n')}\n` : ''}
@@ -185,6 +198,6 @@ On a machine with a PostgreSQL that is only for tests, after setting the three v
 npm run test:load
 \`\`\`
 
-It makes a database, builds and starts the app and the worker, runs for half an hour, writes this page and removes what it made. \`npm run test:load -- short\` takes about two minutes after the build and leaves this page alone. Settings follow as words: \`people=50 minutes=30 rounds=10 customers=2000 browsers=2\`, and \`built\` uses the last build again.
+It makes a database, builds and starts the app and the worker, runs for half an hour, writes this page and removes what it made. \`npm run test:load -- short\` takes about two minutes after the build and leaves this page alone. Settings follow as words: \`people=50 minutes=30 rounds=10 customers=2000 browsers=2\`, \`assign\` lets the app share chats out by itself, and \`built\` uses the last build again. Set \`CRM_LOAD_THROUGH\` to the https address of a proxy in front of the app to send every request through it.
 `;
 }

@@ -18,8 +18,9 @@
   /* Room for the outline of a link that has the focus. */
   padding: 4px;
   margin: -4px;
+  /* No `overscroll-behavior` here. On a phone this list has nothing of its own to scroll, and Android Chrome would
+     then keep every swipe on it from moving the page. */
   overflow-y: auto;
-  overscroll-behavior: contain;
   scrollbar-width: thin;
 }
 .settings nav .settings-list > div {

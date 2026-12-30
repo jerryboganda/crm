@@ -75,6 +75,8 @@ export type Offer = Details & {
   amount: number;
   currency: string;
   regular_amount: number | null;
+  /** What anybody pays, when a website priced this item differently for the chosen account. */
+  general_amount?: number | null;
   region: string | null;
   inclusions: string[];
   stock: number | null;
@@ -113,11 +115,14 @@ export async function mirrorOffers(
   complete: boolean,
 ) {
   const attributes = await attributesInUse(tx, true);
-  const { rows: before } = await tx.query<Details & { sku: string }>(
-    `select sku,attributes,valid_for,link_en,link_ar from products where sku=any($1::text[]) order by sku for update`,
+  const { rows: before } = await tx.query<
+    Details & { sku: string; id: string; amount: number; currency: string }
+  >(
+    `select sku,id,amount,currency,attributes,valid_for,link_en,link_ar from products
+     where sku=any($1::text[]) order by sku for update`,
     [offers.map(({ id }) => id)],
   );
-  const held = new Map(before.map(({ sku, ...details }) => [sku, details]));
+  const held = new Map(before.map(({ sku, id, amount, currency, ...details }) => [sku, details]));
   const read = new Map(
     offers.map((item) => [item.id, siteDetails(attributes, held.get(item.id) ?? noDetails, item)]),
   );
@@ -147,13 +152,36 @@ export async function mirrorOffers(
     [workspace, integration, JSON.stringify(rows), complete],
   );
   // A price list for one account may leave out items other customers can buy, so only a full list retires anything.
-  if (complete)
-    await tx.query(
-      `update products set active=false,updated_at=now() where active and source_id=$1 and sku<>all($2::text[])`,
+  if (complete) {
+    const { rows: retired } = await tx.query<{ id: string }>(
+      `update products set active=false,updated_at=now() where active and source_id=$1 and sku<>all($2::text[])
+       returning id`,
       [integration, rows.map(({ sku }) => sku)],
     );
+    const now = new Map(offers.map((item) => [item.id, item]));
+    const repriced = before.filter(({ sku, amount, currency }) => {
+      const item = now.get(sku)!;
+      return item.amount !== amount || item.currency !== currency;
+    });
+    await endUnsent(
+      tx,
+      [...retired, ...repriced].map(({ id }) => id),
+    );
+  }
   return read;
 }
+
+/** A website offer that was not sent yet ends when its item's public price moves, so nobody sends the old one. */
+const endUnsent = async (tx: Transaction, products: string[]) => {
+  if (!products.length) return;
+  await tx.query(
+    `update quotes q set expires_at=now() from orders o
+     where (o.workspace_id,o.quote_id)=(q.workspace_id,q.id) and o.status='awaiting' and o.sent_at is null
+       and q.source_id is not null and q.expires_at>now() and exists (select 1 from quote_lines l
+         where (l.workspace_id,l.quote_id)=(q.workspace_id,q.id) and l.product_id=any($1::uuid[]))`,
+    [products],
+  );
+};
 
 export function listOffers(
   actor: string,
@@ -237,8 +265,15 @@ async function readOffers(
       : undefined;
   if (about.account && !chosen) throw new ClientError(404, 'missing');
   if (actor) await limit('lookup', actor);
-  const offers = await ask.offers(commerce.site, { account: chosen?.external_id, country });
+  // Staff who price for one account also read what everybody else pays, so the difference shows before it goes out.
+  const [offers, open] = await Promise.all([
+    ask.offers(commerce.site, { account: chosen?.external_id, country }),
+    actor && chosen ? ask.offers(commerce.site, { country }).catch(() => []) : [],
+  ]);
+  const general = new Map(open.map((item) => [item.id, item]));
   const { ids, read, reading } = await scoped('', workspace, async (tx) => {
+    // The public list goes in first, so an item met for the first time never takes one account's price as its own.
+    if (open.length) await mirrorOffers(tx, workspace, commerce.id, open, false);
     const read = await mirrorOffers(tx, workspace, commerce.id, offers, false);
     const { rows } = await tx.query<{ id: string; sku: string }>(
       'select id,sku from products where source_id=$1 and sku=any($2::text[])',
@@ -267,6 +302,10 @@ async function readOffers(
         amount: item.amount,
         currency: item.currency,
         regular_amount: item.regularAmount ?? null,
+        general_amount:
+          general.has(item.id) && general.get(item.id)!.amount !== item.amount
+            ? general.get(item.id)!.amount
+            : null,
         region: item.region ?? null,
         inclusions: item.inclusions,
         stock: item.stock ?? null,
@@ -346,6 +385,7 @@ type Priced = {
   expires: Date;
   deliverTo?: string;
   integration?: string;
+  account?: string;
   terms?: SiteQuote;
 };
 
@@ -362,8 +402,8 @@ async function insertQuote(
   const name = titled(offer.lines);
   await tx.query(
     `insert into quotes (workspace_id,id,opportunity_id,name,amount,currency,kind,delivery_amount,deliver_to,
-       regular_amount,region,inclusions,source_id,checkout_url,expires_at)
-     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+       regular_amount,region,inclusions,source_id,checkout_url,expires_at,account_id)
+     values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16)`,
     [
       workspace,
       id,
@@ -380,6 +420,7 @@ async function insertQuote(
       offer.integration ?? null,
       terms?.checkoutUrl ?? null,
       offer.expires,
+      offer.account ?? null,
     ],
   );
   for (const [index, line] of offer.lines.entries())
@@ -460,6 +501,7 @@ export async function prepareOffer(
         return {
           at: { id: commerce.id, site: commerce.site },
           account: account?.external_id,
+          accountId: account?.id,
           items: chosen.map(({ sku, quantity }) => ({ id: sku, quantity })),
           home: await homeOf(tx),
         };
@@ -523,6 +565,7 @@ export async function prepareOffer(
         deliverTo: action.deliverTo,
         expires: new Date(terms.expiresAt),
         integration: first.at.id,
+        account: first.accountId,
         terms,
         lines: terms.items.map((item) => ({
           product: rows.find(({ sku }) => sku === item.id)?.id ?? null,
@@ -596,3 +639,69 @@ export async function sendOffer(tx: Transaction, conversation: string, ref: stri
 export const refsIn = (text: string) => [
   ...new Set([...text.matchAll(/\/pay\/([0-9a-f]{32})\b/g)].map((match) => match[1])),
 ];
+
+/**
+ * Asks the website again about each of its offers that a reply is about to carry to the customer for the first time. A
+ * price that moved since then ends the offer. When the website does not answer, the offer does not leave.
+ */
+export async function confirmWithSite(
+  actor: string,
+  workspace: string,
+  reply: { conversation: string; text: string; offers?: string[] },
+) {
+  const refs = refsIn(reply.text);
+  const quotes = reply.offers ?? [];
+  if (!refs.length && !quotes.length) return;
+  const found = await scoped(
+    actor,
+    workspace,
+    async (tx) => {
+      if (!worksInbox((await membership(tx, workspace, actor)).role)) throw new ClientError(403, 'denied');
+      const commerce = await commerceOf(tx, workspace);
+      if (!commerce?.site) return null;
+      const { rows } = await tx.query<{
+        id: string;
+        ref: string;
+        amount: number;
+        currency: string;
+        account: string | null;
+        items: { id: string; quantity: number }[];
+      }>(
+        `select q.id,o.ref,q.amount,q.currency,a.external_id account,
+           json_agg(json_build_object('id',l.sku,'quantity',l.quantity) order by l.position) items
+         from quotes q join orders o on (o.workspace_id,o.quote_id)=(q.workspace_id,q.id)
+           join quote_lines l on (l.workspace_id,l.quote_id)=(q.workspace_id,q.id)
+           join opportunities p on (p.workspace_id,p.id)=(q.workspace_id,q.opportunity_id)
+           join conversations c on (c.workspace_id,c.id)=(p.workspace_id,p.conversation_id)
+           left join customer_accounts a on (a.workspace_id,a.id)=(q.workspace_id,q.account_id)
+         where c.id=$1 and ${inScope('c')} and q.source_id=$2 and o.status='awaiting' and o.sent_at is null
+           and q.expires_at>now() and (q.id=any($3::uuid[]) or o.ref=any($4::text[]))
+         group by q.id,o.ref,a.external_id,q.amount,q.currency`,
+        [reply.conversation, commerce.id, quotes, refs],
+      );
+      return { site: commerce.site, home: await homeOf(tx), rows };
+    },
+    'offers.view',
+  );
+  for (const quote of found?.rows ?? []) {
+    let moved: boolean;
+    try {
+      const now = await ask.quote(found!.site, {
+        ref: quote.ref,
+        account: quote.account,
+        items: quote.items,
+        returnUrl: `${found!.home}/pay/${quote.ref}`,
+      });
+      moved = now.amount !== quote.amount || now.currency !== quote.currency;
+    } catch (error) {
+      // A website says `stale` for a price it no longer stands by.
+      if (!(error instanceof ClientError) || error.code !== 'priceExpired') throw error;
+      moved = true;
+    }
+    if (!moved) continue;
+    await scoped(actor, workspace, (tx) =>
+      tx.query('update quotes set expires_at=now() where id=$1', [quote.id]),
+    );
+    throw new ClientError(409, 'priceChanged');
+  }
+}

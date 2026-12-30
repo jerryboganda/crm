@@ -9,5 +9,7 @@ export async function GET() {
   } else {
     await connection.db.query('select 1');
   }
-  return Response.json({ status: 'ready', mode: connection.mode });
+  // The commit that was built, so whoever reports a fault can say which one is running.
+  const revision = process.env.CRM_REVISION;
+  return Response.json({ status: 'ready', mode: connection.mode, ...(revision && { revision }) });
 }

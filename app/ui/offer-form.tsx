@@ -52,8 +52,10 @@ export function OfferForm({
   onQuote: (quote: Quote) => void;
 }) {
   const t = useText();
-  const { active, busy, run, post, refresh } = useWorkspace();
+  const { active, busy, run, post, refresh, snapshot } = useWorkspace();
   const { money, date, count } = useFormats(active.time_zone);
+  // Changes when a price or an item does, so an open form can read the new figures without being closed.
+  const catalogue = snapshot.products.map(({ id, amount, currency }) => `${id}:${amount}${currency}`).join();
   const [account, setAccount] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [list, setList] = useState<OfferList>();
@@ -61,6 +63,28 @@ export function OfferForm({
   const [lines, setLines] = useState([{ product: '', quantity: '1' }]);
   const [wrong, setWrong] = useState(false);
   const read = useRef<string>(undefined);
+  const [changed, setChanged] = useState(0);
+  const shown = useRef<OfferList>(undefined);
+  shown.current = list;
+
+  // The list on screen asks again only when the price list no longer matches it. Its own first read also writes the
+  // price list, and seeing that arrive must not ask the website a second time.
+  useEffect(() => {
+    const held = shown.current;
+    if (!held) return;
+    const mine = snapshot.products.filter(({ managed }) => managed === (held.from === 'site'));
+    const same =
+      mine.length === held.offers.length &&
+      held.offers.every((offer) =>
+        mine.some(
+          ({ id, amount, currency }) =>
+            id === offer.product &&
+            amount === (offer.general_amount ?? offer.amount) &&
+            currency === offer.currency,
+        ),
+      );
+    if (!same) setChanged((count) => count + 1);
+  }, [catalogue]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -89,7 +113,7 @@ export function OfferForm({
         if (!controller.signal.aborted) setFailure(error.message);
       });
     return () => controller.abort();
-  }, [conversation, account, attempt, known, active.id]);
+  }, [conversation, account, attempt, known, changed, active.id]);
 
   if (failure)
     return (
@@ -217,6 +241,14 @@ export function OfferForm({
                 {offer.stock !== null && <p>{fill(t.inStock, { count: count(offer.stock) })}</p>}
                 {offer.regular_amount !== null && offer.regular_amount > offer.amount && (
                   <p>{fill(t.regularPrice, { price: money(offer.regular_amount, offer.currency) })}</p>
+                )}
+                {offer.general_amount != null && (
+                  <p className="notice">
+                    {fill(t.accountPrice, {
+                      price: money(offer.amount, offer.currency),
+                      general: money(offer.general_amount, offer.currency),
+                    })}
+                  </p>
                 )}
                 {offer.region && (
                   <p>

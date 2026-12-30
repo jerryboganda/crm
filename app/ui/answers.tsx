@@ -105,6 +105,7 @@ function Answer({ answer, mayEdit }: { answer: ApprovedAnswer; mayEdit: boolean 
       <p className="reply-body" dir="auto">
         {answer.body}
       </p>
+      {answer.conflict && <p className="notice warning">{t.answerConflict}</p>}
       <ApprovalLines item={answer} translated />
       {mayEdit && !answer.retired_at && (
         <ChangeFold key={answer.version} name={answer.title}>

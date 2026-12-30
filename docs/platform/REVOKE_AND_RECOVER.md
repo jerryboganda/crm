@@ -30,7 +30,7 @@ Restore that business alone with `restore.mjs look`, then `bring`, as in [OPERAT
 
 ## A release is wrong
 
-Follow [OPERATIONS.md](../OPERATIONS.md#upgrading-and-going-back) and the row for `183-platform-management.sql` in [PRODUCTION.md](../PRODUCTION.md#rollback). Rehearse it on staging before the first production use.
+Follow [OPERATIONS.md](../OPERATIONS.md#upgrading-and-going-back) and the row for `184-platform-management.sql` in [PRODUCTION.md](../PRODUCTION.md#rollback). Rehearse it on staging before the first production use.
 
 ## Recovery targets
 

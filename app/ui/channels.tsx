@@ -918,6 +918,7 @@ function ConnectForm({ kind }: { kind: ManagedKind }) {
             name: name.trim() || t[kinds[kind]],
             ...details(fields),
             ...(kind === 'whatsapp' && { number: planIn(fields) }),
+            ...(kind === 'telegram' && fields.has('takeOver') && { takeOver: true }),
           }),
         )
       }
@@ -963,6 +964,12 @@ function ConnectForm({ kind }: { kind: ManagedKind }) {
         );
       })}
       {kind === 'whatsapp' && <NumberQuestion />}
+      {kind === 'telegram' && (
+        <label className="toggle">
+          <input type="checkbox" name="takeOver" />
+          {t.telegramTakeOver}
+        </label>
+      )}
       {form.secrets && <p className="small muted">{t.secretsHelp}</p>}
       <div>
         <Save>{fill(t.connectChannel, { channel: t[kinds[kind]] })}</Save>

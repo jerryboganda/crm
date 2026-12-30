@@ -150,8 +150,8 @@ a.line:hover {
   min-height: 0;
   margin-inline: calc(-1 * var(--s1));
   padding: var(--s1);
+  /* No `overscroll-behavior`: on a phone the page scrolls, not this list, and Android Chrome would hold the swipe. */
   overflow-y: auto;
-  overscroll-behavior: contain;
 }
 .rows {
   display: grid;

@@ -27,10 +27,12 @@ export function liveShops(test: typeof Test) {
   test.beforeAll(async () => {
     server = await fakeChatwoot('messaging-platform-token');
     process.env.CRM_CHATWOOT_URL = server.url;
+    process.env.CRM_TELEGRAM_API = server.url;
     process.env.CRM_CHATWOOT_PLATFORM_TOKEN = 'messaging-platform-token';
   });
   test.afterAll(async () => {
     delete process.env.CRM_CHATWOOT_URL;
+    delete process.env.CRM_TELEGRAM_API;
     delete process.env.CRM_CHATWOOT_PLATFORM_TOKEN;
     await server.close();
   });

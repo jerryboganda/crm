@@ -99,6 +99,7 @@ services:
     <<: *limits
     image: conversation-sales:${CRM_VERSION:?}
     env_file: env/app.env
+    environment: { CRM_REVISION: '${CRM_VERSION:?}' }
     cpus: 1.5
     mem_limit: 768m
     memswap_limit: 768m

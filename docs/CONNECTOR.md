@@ -33,6 +33,12 @@ The answer is `200` with a `status`: `applied`, `ignored` (already known), `dupl
 | `refund` | Money went back, in part or in full | `orderId`, `refundId`, `amount`, `currency` |
 | `dispatch` | Goods have left | `orderId`, optional `carrier`, `tracking` |
 | `expiry` | Access has ended | `orderId` |
+| `catalogue` | The price list changed: an item was added, hidden or altered | none |
+
+Send `catalogue` after any change to what `GET /offers` answers. It carries no prices. This app reads the whole list
+again, so a late or repeated copy can never bring an old price back, and a burst of changes is read once. Open screens
+show the new figures without being loaded again. An offer that was not sent yet ends when its item's public price moves.
+Without this event the list is read once a day.
 
 Rules that keep the figures right:
 
@@ -76,12 +82,18 @@ calls older than five minutes. Answer in JSON within ten seconds. Redirects are 
 
 | Call | Body or query | Answer |
 |---|---|---|
-| `GET /offers` | `account`, `country`, both optional | `{"offers": [...]}` |
+| `GET /offers` | `account`, `country`, `cursor`, all optional | `{"offers": [...], "next"}` |
 | `POST /quotes` | `ref`, `account`, `items[{id, quantity}]`, `returnUrl` | The price, its lines, `expiresAt` and `checkoutUrl` |
 | `POST /accounts/find` | `phone` or `email` | `{"accounts": [{"id", "hint"}]}` with masked hints |
 | `POST /accounts/link` | `link`, optional `account` | `{"url"}` of a page where the customer signs in and agrees |
 | `GET /changes` | `cursor`, absent the first time | `{"events": [...], "cursor", "more"}`, oldest first |
 
+- **Long lists** come in pages of at most 200. While more follow, answer `next`, and this app asks again with that
+  value as `cursor`. Leave `next` out on the last page. Nothing is retired until the last page was read, and at most 50
+  pages are read.
+- **One account's price** is shown to staff beside what everybody else pays. It never changes the public list.
+- **Before an offer is sent** this app sends `POST /quotes` again with the same `ref` and items. Answer with the same
+  price while it holds, or `409` with `stale`. When the website does not answer, the offer is not sent.
 - **Offers** have `id`, `name`, `amount`, `currency`, and optionally `regularAmount`, `region`, `inclusions`, `kind`,
   `stock`, `needsDispatch`, `eligible`, `reason` and `validUntil`. Decide eligibility on the website, for the given
   account. Without an account, list what anyone may buy. `attributes`, `validFor` and `links` say what the item is

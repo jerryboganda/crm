@@ -41,6 +41,8 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
   /** What left by email, as the customer's mail program would show it. */
   const letters: Row[] = [];
   const downloads = new Map<string, Buffer>();
+  /** The address Telegram holds for a bot that some system already uses, by token. */
+  const botHooks = new Map<string, string>();
   /** Codes Meta gave out, and the number each one stands for. A code works once. */
   const signIns = new Map<string, string>();
   /** The Pages behind each person's key from Meta, each with a key of its own. */
@@ -445,6 +447,12 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       relayed.push({ url: request.url!, body: JSON.parse(raw.toString()) });
       return void response.writeHead(200).end();
     }
+    // Telegram, for the one question asked before a bot is connected.
+    const bot = /^\/bot([^/]+)\/getWebhookInfo$/.exec(request.url!)?.[1];
+    if (bot)
+      return void response
+        .writeHead(200, { 'content-type': 'application/json' })
+        .end(JSON.stringify({ ok: true, result: { url: botHooks.get(bot) ?? '' } }));
     const file = downloads.get(request.url!);
     if (file) return void response.writeHead(200, { 'content-length': file.length }).end(file);
     if (request.url!.startsWith('/redirect/'))
@@ -477,6 +485,7 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     messages,
     signIns,
     pages,
+    botHooks,
     stopHooks: (stopped: boolean) => void (hooksDown = stopped),
     relayed,
     reached,

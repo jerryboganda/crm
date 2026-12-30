@@ -18,7 +18,9 @@ import {
   words,
   writtenIn,
 } from '../knowledge.ts';
+import { disputedAnswers } from './lookup.ts';
 import { plainWords } from './text.ts';
+import type { Offer } from '../offers.ts';
 
 export const answerAction = z.discriminatedUnion('action', [
   z.object({
@@ -45,6 +47,8 @@ export type ApprovedAnswer = Approved & {
   keywords: string[];
   product_id: string | null;
   product: string | null;
+  /** It gives another price or figure than the price list, or than another answer in force. */
+  conflict?: boolean;
 };
 const limitOf = 300;
 
@@ -65,7 +69,11 @@ export function approvedAnswers(actor: string, workspace: string, action?: z.inf
            left join products p on (p.workspace_id,p.id)=(a.workspace_id,a.product_id)
          where ${listed('a')} order by a.kind,lower(a.title),a.answer_id,a.version`,
       );
-      return { answers: rows, mayEdit };
+      const { rows: prices } = await tx.query<Offer>(
+        'select id product,amount,currency,null::bigint regular_amount from products where active',
+      );
+      const disputed = disputedAnswers(await answersAt(tx, new Date().toISOString()), prices);
+      return { answers: rows.map((row) => ({ ...row, conflict: disputed.has(row.id) })), mayEdit };
     },
     action ? `answers.${action.action}` : 'answers.view',
   );

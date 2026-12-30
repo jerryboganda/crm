@@ -458,7 +458,7 @@ test('everything the screens translate has words in both languages', async () =>
   const folder = join('src', 'platform', 'management');
   const source = (name: string) => readFile(join(folder, name), 'utf8');
   const schema =
-    (await readFile('migrations/183-platform-management.sql', 'utf8')) +
+    (await readFile('migrations/184-platform-management.sql', 'utf8')) +
     (await readFile('migrations/029-platform-billing.sql', 'utf8'));
   const quoted = (text: string) => [...text.matchAll(/'([a-zA-Z0-9_.]+)'/g)].map(([, word]) => word);
   const found = (text: string, pattern: RegExp) => [...text.matchAll(pattern)].map(([, word]) => word);

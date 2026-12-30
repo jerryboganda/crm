@@ -1683,7 +1683,9 @@ export const en = {
   siteGreeting: 'Greeting in the chat box',
   webCode: 'Add this code to your website, just before the closing body tag.',
   telegramToken: 'Bot token',
-  telegramHelp: 'Create a bot with BotFather in Telegram. It gives you this token.',
+  telegramHelp:
+    'Create a bot with BotFather in Telegram. It gives you this token. Connecting moves the bot here, so anything else that uses it stops receiving its messages. Use a bot that nothing else uses.',
+  telegramTakeOver: 'Move a bot that another system is using now',
   mailAddress: 'Support email address',
   mailIncoming: 'Incoming mail (IMAP)',
   mailOutgoing: 'Outgoing mail (SMTP)',
@@ -1732,6 +1734,8 @@ export const en = {
   channelRefused:
     'The provider refused these details, or the channel is already connected elsewhere. Check them and try again.',
   channelUnknown: 'The provider did not answer. Reload this page before trying again.',
+  botInUse:
+    'Another system receives this bot’s messages now. Use a separate bot, or tick the box to move this one here.',
   channelOwned: 'This number, page or mailbox belongs to another business here.',
   accountOwned: 'This message account belongs to another business here.',
   accessTitle: 'Approval and test account',
@@ -1906,6 +1910,7 @@ export const en = {
   pricesLoading: 'Reading prices…',
   included: 'Included',
   regularPrice: 'Usually {price}',
+  accountPrice: '{price} is for this account only. Everybody else pays {general}.',
   priceEnds: 'This price ends {time}.',
   inStock: 'In stock: {count}',
   region: 'Region',
@@ -2754,6 +2759,8 @@ export const en = {
   answersLoadError: 'The approved answers did not load.',
   answersEmpty: 'No answers yet. Start with the question your customers ask most.',
   answersPrices: 'Leave prices out. They come from your price list or website.',
+  answerConflict:
+    'This gives another price or figure than your price list or another answer. A suggestion that needs it goes to a person until one of them is corrected.',
   answerKind: 'Kind',
   kindFaq: 'Question',
   kindPackage: 'Package details',
@@ -7434,7 +7441,9 @@ export const ar: typeof en = {
   siteGreeting: 'الترحيب في صندوق المحادثة',
   webCode: 'أضف هذا الرمز إلى موقعك قبل وسم body الختامي مباشرة.',
   telegramToken: 'رمز البوت',
-  telegramHelp: 'أنشئ بوتًا عبر BotFather في تيليغرام، وسيعطيك هذا الرمز.',
+  telegramHelp:
+    'أنشئ بوتًا عبر BotFather في تيليغرام، وسيعطيك هذا الرمز. ربط البوت ينقله إلى هنا، فيتوقف أي نظام آخر يستخدمه عن استقبال رسائله. استخدم بوتًا لا يستخدمه شيء آخر.',
+  telegramTakeOver: 'انقل بوتًا يستخدمه نظام آخر الآن',
   mailAddress: 'بريد الدعم الإلكتروني',
   mailIncoming: 'البريد الوارد (IMAP)',
   mailOutgoing: 'البريد الصادر (SMTP)',
@@ -7480,6 +7489,7 @@ export const ar: typeof en = {
   secretsHelp: 'تُرسل هذه البيانات إلى حساب الرسائل ولا تظهر مجددًا.',
   channelRefused: 'رفض المزود هذه البيانات، أو أن القناة مرتبطة في مكان آخر. راجعها ثم حاول مجددًا.',
   channelUnknown: 'لم يرد المزود. أعد تحميل الصفحة قبل المحاولة مجددًا.',
+  botInUse: 'رسائل هذا البوت يستقبلها نظام آخر الآن. استخدم بوتًا منفصلًا، أو علّم المربع لنقله إلى هنا.',
   channelOwned: 'هذا الرقم أو الصفحة أو البريد يخص نشاطًا آخر هنا.',
   accountOwned: 'حساب الرسائل هذا يخص نشاطًا آخر هنا.',
   accessTitle: 'الموافقة وحساب الاختبار',
@@ -7650,6 +7660,7 @@ export const ar: typeof en = {
   pricesLoading: 'جارٍ قراءة الأسعار…',
   included: 'يشمل',
   regularPrice: 'السعر المعتاد {price}',
+  accountPrice: '{price} لهذا الحساب فقط. السعر للجميع {general}.',
   priceEnds: 'ينتهي هذا السعر {time}.',
   inStock: 'المتاح: {count}',
   region: 'المنطقة',
@@ -8471,6 +8482,8 @@ export const ar: typeof en = {
   answersLoadError: 'تعذّر تحميل الإجابات المعتمدة.',
   answersEmpty: 'لا توجد إجابات بعد. ابدأ بأكثر سؤال يتكرر من عملائك.',
   answersPrices: 'لا تكتب أسعارًا هنا. تأتي الأسعار من قائمة أسعارك أو موقعك.',
+  answerConflict:
+    'تذكر هذه الإجابة سعرًا أو رقمًا يخالف قائمة الأسعار أو إجابة أخرى. أي اقتراح يحتاج إليها يُحال إلى موظف حتى تُصحَّح إحداهما.',
   answerKind: 'النوع',
   kindFaq: 'سؤال',
   kindPackage: 'تفاصيل باقة',

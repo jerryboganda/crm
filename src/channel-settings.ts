@@ -21,13 +21,14 @@ import {
 } from './channel-checks.ts';
 import type { ChannelKind } from './channels.ts';
 import { Chatwoot, ChatwootError } from './chatwoot.ts';
-import { chatwootServer, metaSignIn, pagesSignIn } from './config.ts';
+import { chatwootPublic, chatwootServer, metaSignIn, pagesSignIn, telegramApi } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { senderIdentity } from './email.ts';
 import { historyFor, requestHistory, type HistoryImport } from './history.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { call } from './outbound.ts';
 import { clearGrants, recordGrant } from './meta-access.ts';
 import { connectPage, offerPages, renewPage, type OfferedPages } from './meta-pages.ts';
 import { assertRoom } from './platform/usage.ts';
@@ -88,6 +89,8 @@ export const channelAction = z.discriminatedUnion('action', [
       .regex(/^\d{5,20}:[A-Za-z0-9_-]{30,60}$/),
     /** Renews the key of a bot that is already here. */
     channel: uuid.optional(),
+    /** The owner agreed that whatever receives this bot's messages now stops receiving them. */
+    takeOver: z.literal(true).optional(),
   }),
   z.object({
     action: z.literal('connect-email'),
@@ -264,6 +267,29 @@ async function liveInbox(tx: Transaction, action: Connect) {
   return rows[0] && Number(rows[0].external_id);
 }
 
+/**
+ * A bot sends its messages to one address only, so adding it here silently takes it from whatever uses it now. A bot that
+ * asks Telegram for its messages instead shows no address, which is why the form warns as well.
+ */
+async function assertBotFree(token: string) {
+  const base = telegramApi();
+  let webhook: string;
+  try {
+    const address = `${base}/bot${token}/getWebhookInfo`;
+    const { status, body } = await call(address, {}, { trusted: new URL(base).origin, maximum: 64_000 });
+    if (status === 401 || status === 404) throw new ClientError(409, 'channelRefused');
+    if (status !== 200) throw new Error('Telegram did not answer');
+    webhook = z.object({ result: z.object({ url: z.string() }) }).parse(JSON.parse(body.toString()))
+      .result.url;
+  } catch (error) {
+    // Nothing else is passed on, because the address holds the bot's token.
+    throw error instanceof ClientError ? error : new ClientError(503, 'channelUnknown');
+  }
+  const ours = chatwootPublic();
+  if (webhook && (!ours || new URL(webhook).origin !== new URL(ours).origin))
+    throw new ClientError(409, 'botInUse');
+}
+
 async function connect(actor: string, workspace: string, action: Connect) {
   const number = action.action === 'connect-whatsapp' ? action : null;
   const target = await scoped(
@@ -284,6 +310,7 @@ async function connect(actor: string, workspace: string, action: Connect) {
     `channel.${action.action}`,
   );
   const { account, token, integration, business, live } = target;
+  if (action.action === 'connect-telegram' && !action.takeOver) await assertBotFree(action.token);
   const server = new Chatwoot(chatwootServer());
   try {
     // A second click after a lost answer finds the website that the first one added.
