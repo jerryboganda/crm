@@ -78,5 +78,10 @@
     "event": "expiry",
     "occurredAt": "2027-06-01T09:08:00Z",
     "orderId": "ord_7090"
+  },
+  {
+    "id": "evt_1009",
+    "event": "catalogue",
+    "occurredAt": "2027-06-02T08:00:00Z"
   }
 ]

@@ -44,7 +44,7 @@ import { cancelInvitation, invitationsFor, invite, listInvitations, useInvitatio
 import { limit, limitAction } from './limits.ts';
 import { receiveMerchant, signMerchant } from './merchant.ts';
 import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
-import { allowOpen, prepareOffer, quoteAction, requireOpportunity } from './offers.ts';
+import { allowOpen, confirmWithSite, prepareOffer, quoteAction, requireOpportunity } from './offers.ts';
 import type { PauseTarget, Trouble } from './operators.ts';
 import {
   attributesInUse,
@@ -666,6 +666,8 @@ export async function actWorkspace(
   if (isStaffAction(action)) return actStaff(actor, workspace, action);
   if (isAttendanceAction(action)) return actAttendance(actor, workspace, action);
   if (action.action === 'quote') return prepareOffer(actor, workspace, action);
+  // Outside the sending transaction, because the website is asked over the network.
+  if (action.action === 'reply' && !action.private) await confirmWithSite(actor, workspace, action);
   if (action.action === 'sandbox-payment') {
     if (isProduction()) throw new ClientError(404, 'missing');
     const event = await scoped(

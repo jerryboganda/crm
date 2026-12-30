@@ -52,8 +52,10 @@ export function OfferForm({
   onQuote: (quote: Quote) => void;
 }) {
   const t = useText();
-  const { active, busy, run, post, refresh } = useWorkspace();
+  const { active, busy, run, post, refresh, snapshot } = useWorkspace();
   const { money, date, count } = useFormats(active.time_zone);
+  // Changes when a price or an item does, so an open form reads the new figures without being closed.
+  const catalogue = snapshot.products.map(({ id, amount, currency }) => `${id}:${amount}${currency}`).join();
   const [account, setAccount] = useState('');
   const [attempt, setAttempt] = useState(0);
   const [list, setList] = useState<OfferList>();
@@ -89,7 +91,7 @@ export function OfferForm({
         if (!controller.signal.aborted) setFailure(error.message);
       });
     return () => controller.abort();
-  }, [conversation, account, attempt, known, active.id]);
+  }, [conversation, account, attempt, known, catalogue, active.id]);
 
   if (failure)
     return (
@@ -217,6 +219,14 @@ export function OfferForm({
                 {offer.stock !== null && <p>{fill(t.inStock, { count: count(offer.stock) })}</p>}
                 {offer.regular_amount !== null && offer.regular_amount > offer.amount && (
                   <p>{fill(t.regularPrice, { price: money(offer.regular_amount, offer.currency) })}</p>
+                )}
+                {offer.general_amount != null && (
+                  <p className="notice">
+                    {fill(t.accountPrice, {
+                      price: money(offer.amount, offer.currency),
+                      general: money(offer.general_amount, offer.currency),
+                    })}
+                  </p>
                 )}
                 {offer.region && (
                   <p>

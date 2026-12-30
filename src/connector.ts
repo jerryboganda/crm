@@ -106,6 +106,9 @@ export const merchantEvent = z.discriminatedUnion('event', [
     tracking: label.max(200).optional(),
   }),
   z.object({ ...order, event: z.literal('expiry') }),
+  // Says only that the price list changed. The list itself is then read from the website, so a late copy of this
+  // event can never bring an old price back.
+  z.object({ ...about, event: z.literal('catalogue') }),
 ]);
 export type MerchantEvent = z.infer<typeof merchantEvent>;
 
@@ -265,10 +268,29 @@ const search = (values: Record<string, string | null | undefined>) => {
   return query.size ? `?${query}` : '';
 };
 
+/** A page of the price list. A website with more items says where the next page starts. */
+const offerPage = z.object({ offers: offer.array().max(200), next: z.string().min(1).max(500).nullish() });
+const offerPages = 50;
+
+/**
+ * The whole list, page by page. A list that cannot be read to its end counts as no answer, so no item is ever retired
+ * for sitting on a page that was not reached.
+ */
+async function allOffers(at: Site, about: { account?: string | null; country?: string | null }) {
+  const found = new Map<string, SiteOffer>();
+  let cursor: string | null | undefined;
+  for (let page = 0; page < offerPages; page++) {
+    const answer = await ask(at, offerPage, 'GET', `/offers${search({ ...about, cursor })}`);
+    for (const item of answer.offers) found.set(item.id, item);
+    cursor = answer.next;
+    if (!cursor) return [...found.values()];
+  }
+  throw new SiteUnavailable('unreadable');
+}
+
 /** Every call to a business's own website. Account ids are its own opaque numbers, never a phone or an address. */
 export const site = {
-  offers: async (at: Site, about: { account?: string | null; country?: string | null }) =>
-    (await ask(at, z.object({ offers: offer.array().max(200) }), 'GET', `/offers${search(about)}`)).offers,
+  offers: allOffers,
   quote: (
     at: Site,
     body: {

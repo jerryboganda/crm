@@ -14,6 +14,12 @@ export async function fakeSite(port = 0) {
     offers: [] as (Partial<SiteOffer> & Pick<SiteOffer, 'id' | 'name' | 'amount' | 'currency'>)[],
     /** What one account may buy, by item id. An account without an entry gets the open list. */
     refused: new Map<string, Record<string, string>>(),
+    /** One account's own prices, by item id. */
+    own: new Map<string, Record<string, number>>(),
+    /** How many items one page of the list holds. */
+    page: 200,
+    /** The price first given under each reference. */
+    given: new Map<string, number>(),
     accounts: [] as Account[],
     events: [] as (MerchantEvent | object)[],
     links: [] as { link: string; account?: string }[],
@@ -46,9 +52,15 @@ export async function fakeSite(port = 0) {
     const forAccount = (account?: string | null) =>
       state.offers.map((offer) => {
         const reason = account ? state.refused.get(account)?.[offer.id] : undefined;
-        return reason ? { ...offer, eligible: false, reason } : offer;
+        const amount = (account && state.own.get(account)?.[offer.id]) || offer.amount;
+        return reason ? { ...offer, amount, eligible: false, reason } : { ...offer, amount };
       });
-    if (path === '/offers') return reply(200, { offers: forAccount(url.searchParams.get('account')) });
+    if (path === '/offers') {
+      const all = forAccount(url.searchParams.get('account'));
+      const from = Number(url.searchParams.get('cursor') ?? 0);
+      const to = from + state.page;
+      return reply(200, { offers: all.slice(from, to), ...(to < all.length && { next: String(to) }) });
+    }
     if (path === '/quotes') {
       const offers = forAccount(body.account);
       const lines = body.items.map((item: { id: string; quantity: number }) => ({
@@ -60,10 +72,14 @@ export async function fakeSite(port = 0) {
         return reply(409, { error: 'ineligible' });
       if (lines.some(({ offer }: any) => offer.validUntil && Date.parse(offer.validUntil) <= Date.now()))
         return reply(409, { error: 'stale' });
+      const total = lines.reduce((sum: number, line: any) => sum + line.offer.amount * line.quantity, 0);
+      // Asked again with a reference it knows, a website gives the same price or says that it no longer holds.
+      if ((state.given.get(body.ref) ?? total) !== total) return reply(409, { error: 'stale' });
+      state.given.set(body.ref, total);
       state.quotes.push(body);
       const [{ offer }] = lines;
       return reply(200, {
-        amount: lines.reduce((sum: number, line: any) => sum + line.offer.amount * line.quantity, 0),
+        amount: total,
         currency: offer.currency,
         regularAmount: offer.regularAmount,
         region: offer.region,

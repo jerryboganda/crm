@@ -136,6 +136,11 @@ async function apply(tx: Transaction, workspace: string, event: MerchantEvent): 
     const code = await claimAccount(tx, workspace, event);
     return code === 'linked' ? applied : code === 'unclaimed' ? ignored : review(code, undefined, 'account');
   }
+  if (event.event === 'catalogue') {
+    // One waiting job per business, so a burst of changes reads the list once.
+    await enqueue(tx, workspace, 'sales.reconcile', workspace);
+    return applied;
+  }
   if (event.event === 'checkout') {
     const order = event.ref ? await lockOrder(tx, event.ref) : undefined;
     // The payment may have been reported first. How the customer came is still true then.

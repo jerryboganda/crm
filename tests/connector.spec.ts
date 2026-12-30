@@ -7,6 +7,7 @@ import { actAccount, accountAction } from '../src/accounts';
 import { merchantEvent, paymentLink, siteAddress } from '../src/connector';
 import { integrationAction, integrations } from '../src/integrations';
 import { runJobs } from '../src/jobs';
+import { follow, type LiveUpdate } from '../src/live';
 import { listOffers } from '../src/offers';
 import { readPayPage, startPayment } from '../src/pay';
 import { reconcile, scheduleReconcile } from '../src/reconcile';
@@ -63,7 +64,16 @@ test('0.08 · the published sample events are valid and keep the same identifier
   }[];
   for (const sample of samples) expect(merchantEvent.parse(sample), sample.id).toMatchObject(sample);
   expect(new Set(samples.map(({ event }) => event))).toEqual(
-    new Set(['registration', 'checkout', 'payment', 'activation', 'refund', 'dispatch', 'expiry']),
+    new Set([
+      'registration',
+      'checkout',
+      'payment',
+      'activation',
+      'refund',
+      'dispatch',
+      'expiry',
+      'catalogue',
+    ]),
   );
   const guide = readFileSync('docs/CONNECTOR.md', 'utf8');
   for (const { event } of samples) expect(guide).toContain(`\`${event}\``);
@@ -280,6 +290,138 @@ test('2.04 · the checkout link carries only an opaque reference and opens the w
   expect(await startPayment(draft.ref)).toBeNull();
   expect(await readPayPage('0'.repeat(32))).toBeNull();
   expect(await readPayPage('not a reference')).toBeNull();
+});
+
+const catalogueOf = async (business: Shop) =>
+  (await readWorkspace(business.owner.id, business.id)).products!.filter(({ managed }) => managed);
+const listed = async (business: Shop) =>
+  Object.fromEntries((await catalogueOf(business)).map(({ sku, amount }) => [sku, amount]));
+const ended = async (business: Shop, quote: string) =>
+  (
+    await business.query<{ ended: boolean }>('select expires_at<=now() ended from quotes where id=$1', [
+      quote,
+    ])
+  )[0].ended;
+
+test('W2, W3, W6 · a website change reaches the catalogue by itself, and an old notice changes nothing', async () => {
+  const { business, site } = await connected('Catalogue');
+  await jobs();
+  const notice = (id: string) => business.event({ id, event: 'catalogue' });
+  const updates: LiveUpdate[] = [];
+  const stop = await follow(
+    business.owner.id,
+    business.id,
+    (update) => updates.push(update),
+    () => {},
+  );
+
+  // A new item appears without anybody asking for it, and a notice that comes twice adds it once.
+  site.offers.push({ id: 'CRASH', name: 'Crash course', amount: 4000, currency: 'GBP' });
+  expect(await notice('change-1')).toBe('applied');
+  expect(await notice('change-1')).toBe('duplicate');
+  expect(await notice('change-2')).toBe('applied');
+  expect(await business.query("select 1 from jobs where kind='sales.reconcile'")).toHaveLength(1);
+  await jobs();
+  expect((await catalogueOf(business)).filter(({ sku }) => sku === 'CRASH')).toHaveLength(1);
+  // Every open screen loads again.
+  await expect.poll(() => updates.some(({ all }) => all)).toBe(true);
+  stop();
+
+  // A price moves while an offer is still unsent. The offer ends and cannot leave.
+  const pack = (await offersOf(business)).offers.find(({ sku }) => sku === 'PACK-3M')!;
+  const deal = await business.deal('Course');
+  const draft = () =>
+    act(business.owner, business.id, { action: 'quote', opportunity: deal, product: pack.product });
+  const first = await draft();
+  site.offers[0].amount = 8000;
+  await notice('change-3');
+  await jobs();
+  expect(await listed(business)).toMatchObject({ 'PACK-3M': 8000 });
+  expect(await ended(business, first.id)).toBe(true);
+  await expect(business.say(first.url)).rejects.toMatchObject({ code: 'invalidQuote' });
+
+  // Without any notice the website is still asked at the moment of sending.
+  const second = await draft();
+  site.offers[0].amount = 7000;
+  await expect(business.say(second.url)).rejects.toMatchObject({ code: 'priceChanged' });
+  expect(await ended(business, second.id)).toBe(true);
+
+  // A website that does not answer leaves the price unverified, so nothing is sent.
+  const third = await draft();
+  site.down = true;
+  await expect(business.say(third.url)).rejects.toMatchObject({ code: 'siteUnavailable' });
+  site.down = false;
+  await business.say(third.url);
+
+  // Hidden on the website: no new sale, the old order stays, and a late notice does not bring it back.
+  const [hidden] = site.offers.splice(0, 1);
+  await notice('change-4');
+  await jobs();
+  expect(await listed(business)).not.toHaveProperty('PACK-3M');
+  await expect(draft()).rejects.toMatchObject({ code: 'missing' });
+  expect(await notice('change-1')).toBe('duplicate');
+  await notice('change-late');
+  await jobs();
+  expect(await listed(business)).not.toHaveProperty('PACK-3M');
+  expect(await business.order(third.ref)).toMatchObject({ status: 'awaiting', amount: 7000 });
+
+  // Published again, it is back.
+  site.offers.unshift(hidden);
+  await notice('change-5');
+  await jobs();
+  expect(await listed(business)).toMatchObject({ 'PACK-3M': 7000 });
+
+  // A notice that never arrived is made good by the check the owner can ask for.
+  site.offers[0].amount = 6000;
+  await sell(business.owner, business.id, { action: 'reconcile' });
+  await jobs();
+  expect(await listed(business)).toMatchObject({ 'PACK-3M': 6000 });
+});
+
+test('W7 · a list of several pages is read to its end before anything is retired', async () => {
+  const { business, site } = await connected('Pages');
+  const other = await connected('Pages too');
+  const many = Array.from({ length: 201 }, (_, at) => ({
+    id: `ITEM-${at}`,
+    name: `Item ${at}`,
+    amount: 1000 + at,
+    currency: 'GBP',
+  }));
+  site.offers = many.map((item) => ({ ...item }));
+  other.site.offers = many.map((item) => ({ ...item, amount: 500 }));
+  await jobs();
+  expect(await catalogueOf(business)).toHaveLength(201);
+  expect(await listed(other.business)).toMatchObject({ 'ITEM-200': 500 });
+  expect(site.calls).toContain('GET /crm/offers?cursor=200');
+
+  // A list longer than the app will read counts as no answer. Nothing is retired on the strength of half a list.
+  site.page = 1;
+  await business.event({ event: 'catalogue' });
+  await jobs();
+  expect(await catalogueOf(business)).toHaveLength(201);
+  expect(await listed(business)).toMatchObject({ 'ITEM-200': 1200 });
+});
+
+test('W4 · one account price never becomes the public price, and staff see the difference', async () => {
+  const { business, site } = await connected('Personal prices');
+  await jobs();
+  site.accounts = [{ id: 'member', hint: 'Sam, course member', phone: '+12025550101' }];
+  await accounts(business, { action: 'ask', contact: business.contact, account: 'member' });
+  await business.event({ event: 'registration', account: { id: 'member' }, link: site.links[0].link });
+  site.own.set('member', { BOOK: 2000 });
+
+  const mine = await offersOf(business);
+  expect(mine.account).not.toBeNull();
+  const session = mine.offers.find(({ sku }) => sku === 'BOOK')!;
+  expect(session).toMatchObject({ amount: 2000, general_amount: 3000 });
+  expect(mine.offers.find(({ sku }) => sku === 'PACK-3M')).toMatchObject({ general_amount: null });
+  expect(await listed(business)).toMatchObject({ BOOK: 3000 });
+
+  // The personal price is what goes out, and it is confirmed for that account.
+  const quote = await business.offer(await business.deal('Tutor'), { product: session.product });
+  expect(quote.offer.amount).toBe(2000);
+  expect(site.quotes.at(-1)!.account).toBe('member');
+  expect(await listed(business)).toMatchObject({ BOOK: 3000 });
 });
 
 test('2.09 · the daily check picks up what never arrived, once, and names what it cannot match', async () => {
