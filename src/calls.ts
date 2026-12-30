@@ -41,11 +41,7 @@ const notes = {
   },
 };
 
-class MetaRefused extends Error {
-  constructor(readonly code: number) {
-    super(`Meta refused with ${code}`);
-  }
-}
+class MetaRefused extends Error {}
 
 async function meta(path: string, token: string, body?: object) {
   const answer = await fetch(`${metaGraph()}/${path}`, {
@@ -56,7 +52,7 @@ async function meta(path: string, token: string, body?: object) {
     signal: AbortSignal.timeout(10_000),
   });
   const result = await answer.json().catch(() => null);
-  if (!answer.ok) throw new MetaRefused((result as any)?.error?.code ?? answer.status);
+  if (!answer.ok) throw new MetaRefused(`Meta refused with ${(result as any)?.error?.code ?? answer.status}`);
   return result as any;
 }
 
