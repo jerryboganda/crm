@@ -68,12 +68,24 @@ test('M2 · no part of a phone screen holds a swipe it cannot use', async ({ bro
   test.setTimeout(240_000);
   const at = await shop(browser, 'en');
   const { page } = at;
+  // The welcome opens over Today, and this looks at the screen under it.
+  await at.post('/api/learning', { action: 'mark', mark: 'welcome' });
   const found: string[] = [];
   const places = [
     // A chat that holds one message, before the next steps fill it.
     `/inbox/${at.chat}`,
     ...['/today', '/inbox', '/customers', `/customers/${at.contact.id}`, '/tasks', '/cases'],
-    ...['/sales', '/shift', '/overview', '/overview/team', '/review', '/settings', '/settings/catalogue'],
+    ...[
+      '/sales',
+      '/shift',
+      '/overview',
+      '/overview/team',
+      '/review',
+      '/learn',
+      '/learn/team',
+      '/settings',
+      '/settings/catalogue',
+    ],
     ...['/settings/team', '/settings/connections', '/settings/rates'],
     `filled /inbox/${at.chat}`,
   ];
