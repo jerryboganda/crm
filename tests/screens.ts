@@ -84,15 +84,16 @@ export async function checkScreen(page: Page, name: string, shot: (file: string)
               ({ playState, effect }) =>
                 playState === 'running' && effect?.getComputedTiming().iterations !== Infinity,
             );
-        const root = document.documentElement;
-        if (moving) root.dataset.still = '';
-        else root.dataset.still ||= String(performance.now());
-        return !moving && performance.now() - Number(root.dataset.still) > 250;
+        // Not a mark on the page: React compares the page with what the server sent and would report it.
+        const held = window as { stillSince?: number };
+        if (moving) held.stillSince = undefined;
+        else held.stillSince ??= performance.now();
+        return !moving && performance.now() - held.stillSince! > 250;
       },
       undefined,
       { polling: 50 },
     );
-    await page.evaluate(() => delete document.documentElement.dataset.still);
+    await page.evaluate(() => delete (window as { stillSince?: number }).stillSince);
     // A notice can still be growing into its place. What stays too small fails all the same.
     await expect.poll(() => small(page), `${name} has small targets at ${width}px`).toEqual([]);
     const { violations } = await new AxeBuilder({ page })
