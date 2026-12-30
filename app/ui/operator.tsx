@@ -16,7 +16,6 @@ import { NumberTable } from './number-table';
 import { PanelHead } from './panel-head';
 import { fill, usePreferences, useText } from './preferences';
 import { Save } from './save';
-import { AuthenticatorSettings } from './security';
 import { useFormats, useSession } from './session';
 import { useHours } from './support';
 import { DeviceSections } from './this-device';
@@ -132,7 +131,6 @@ export function OperatorConsole() {
       {!seen && !failed && <Skeleton rows={6} label={t.loading} />}
       {seen && matters && (
         <>
-          {!snapshot?.rights.enrolled && <AuthenticatorSettings operator />}
           <Health health={seen.health} copies={seen.copies} />
           <div className="panel matters">
             {[...matters.filter((_, at) => open[at]), ...matters.filter((_, at) => !open[at])]}

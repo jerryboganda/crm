@@ -31,6 +31,7 @@ export const groups: { label: keyof typeof en; sections: Section[] }[] = [
     sections: [
       { slug: 'workspace', icon: 'building', label: 'businessDetails', for: ['owner'] },
       { slug: 'alerts', icon: 'bell', label: 'alertsTitle', for: ['owner'] },
+      { slug: 'starter', icon: 'copy', label: 'plStarter', for: ['owner'] },
       { slug: 'look', icon: 'palette', label: 'look', for: ['owner'] },
       { slug: 'address', icon: 'globe', label: 'webAddress', for: ['owner'] },
       { slug: 'catalogue', icon: 'box', label: 'catalogue' },

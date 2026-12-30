@@ -178,6 +178,13 @@ async function switchTo(tx: Transaction, workspace: string, actor: string, mode:
   if (mode !== 'off') {
     if (!(await isConnected(tx))) throw new ClientError(409, 'aiNotConnected');
     if (await poolPaused(tx)) throw new ClientError(409, 'aiPaused');
+    // Prices, policies and links that were offered from outside are read by the client before anything answers alone.
+    if (mode === 'automatic' && before !== 'automatic') {
+      const { rows } = await tx.query(
+        'select 1 from template_offers where reviewed_at is null and dismissed_at is null limit 1',
+      );
+      if (rows.length) throw new ClientError(409, 'templateReview');
+    }
     const missing = mode === 'automatic' && before !== 'automatic' && (await notReady(tx));
     if (missing) throw new ClientError(409, missing);
   }

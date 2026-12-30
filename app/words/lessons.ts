@@ -896,6 +896,42 @@ const said: Record<LessonId, [name: string, why: string, nameAr: string, whyAr: 
     'سجّل الدخل والخطط المتفق عليها',
     'اعرف من دفع وحتى متى.',
   ],
+  'ops-policy': [
+    'Write your rules and costs',
+    'Clients accept these words before anything starts.',
+    'اكتب قواعدك وتكاليفك',
+    'يقبل العميل هذه الصياغة قبل أن يبدأ أي شيء.',
+  ],
+  'ops-assistants': [
+    'Connect an assistant',
+    'Decide what each program may read and do.',
+    'اربط مساعدًا',
+    'قرر ما يقرؤه كل برنامج وما يفعله.',
+  ],
+  'ops-approvals': [
+    'Approve a change',
+    'Nothing runs until a person says yes to the exact terms.',
+    'وافق على تغيير',
+    'لا يُنفذ شيء حتى يوافق شخص على الشروط بعينها.',
+  ],
+  'ops-payments': [
+    'Record and check a payment',
+    'Only checked money marks an order paid.',
+    'سجّل دفعة وتحقق منها',
+    'لا تصبح الطلبية مدفوعة إلا بمال تم التحقق منه.',
+  ],
+  'ops-delivery': [
+    'Hand a client over',
+    'See what is left, and give them the receipt.',
+    'سلّم عميلًا',
+    'اعرف ما تبقى، وسلّمه الإيصال.',
+  ],
+  starter: [
+    'Take the starter content',
+    'Begin with ready-made stages and replies.',
+    'خذ محتوى البداية',
+    'ابدأ بمراحل وردود جاهزة.',
+  ],
   'ops-plans': [
     'Set the plans on offer',
     'Clients choose from what you write here.',

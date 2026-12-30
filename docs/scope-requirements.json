@@ -1063,7 +1063,7 @@
   },
   {
     "id": "PH-H6b",
-    "title": "Encrypted connections and backups, multi-factor authentication for admins (recorded departure: optional), and a restore test that reconciles message and order counts.",
+    "title": "Encrypted connections and backups, multi-factor authentication for admins (recorded departure: optional for business admins), and a restore test that reconciles message and order counts.",
     "status": "partial",
     "tests": [
       "alerts.spec.ts",
@@ -1073,7 +1073,7 @@
       "links.spec.ts",
       "meta-review.spec.ts"
     ],
-    "note": "Backups are encrypted and carry a list of counts that the test restore must match. Owners, managers and operators are advised to use an authenticator, which stays optional by decision DEC-014. The privacy notice states that traffic inside the server is not encrypted again. Open: copies outside the server are off until a place is set, and the backup service itself has not run on a real server yet."
+    "note": "Backups are encrypted and carry a list of counts that the test restore must match. The service console requires an authenticator (DEC-016). Owners and managers are advised to use one, which stays optional for them by decision DEC-014. The privacy notice states that traffic inside the server is not encrypted again. Open: copies outside the server are off until a place is set, and the backup service itself has not run on a real server yet."
   },
   {
     "id": "PH-H7",

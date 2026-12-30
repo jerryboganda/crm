@@ -28,7 +28,7 @@ export const agreement = z
     paid: payment.nullable(),
   })
   .strict();
-type Agreement = z.infer<typeof agreement>;
+export type Agreement = z.infer<typeof agreement>;
 
 export const handActions = [
   z
@@ -90,7 +90,7 @@ const ownOf = async (tx: Transaction, lock = '') =>
   ).rows[0];
 
 /** A payment that came outside the card service, among the invoices, so the service's income has one source. */
-async function recordPayment(
+export async function recordPayment(
   tx: Transaction,
   workspace: string,
   term: string,
@@ -112,7 +112,7 @@ async function recordPayment(
   if (!done.length) throw new ClientError(404, 'missing');
 }
 
-async function recordRefund(
+export async function recordRefund(
   tx: Transaction,
   workspace: string,
   operator: string,
@@ -214,7 +214,7 @@ export async function agree(
   return { id };
 }
 
-async function renew(
+export async function renew(
   tx: Transaction,
   operator: string,
   { workspace, seats, months, amount: total, paid, from }: Extract<HandAction, { action: 'renew-plan' }>,
@@ -265,7 +265,7 @@ async function renew(
   return { id: rows[0].id };
 }
 
-async function end(tx: Transaction, workspace: string, operator: string, now: boolean) {
+export async function end(tx: Transaction, workspace: string, operator: string, now: boolean) {
   const own = await ownOf(tx, 'for update');
   if (own?.source !== 'manual' || own.status !== 'active') throw new ClientError(409, 'noHandPlan');
   if (now) {

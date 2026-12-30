@@ -2733,4 +2733,685 @@ export const content = {
       ],
     },
   },
+  'ops-policy': {
+    pages: {
+      rules: {
+        title: 'plPolicy',
+        nav: 'draft',
+        frame: 'console',
+        blocks: [
+          {
+            card: 'plRules',
+            parts: [
+              { field: 'plRule_refund', fill: 'rule', tall: true, at: 'rule' },
+              { button: 'plSaveRules', main: true, at: 'save' },
+              { button: w('Confirm version 2', 'أكّد الإصدار 2'), at: 'confirm', when: 'saved' },
+              { state: ['good', w('Version 2 confirmed', 'أُكّد الإصدار 2')], when: 'confirmed' },
+            ],
+          },
+          {
+            card: 'plLimitsAndSupport',
+            parts: [
+              {
+                sides: [
+                  [{ field: 'plApprovalMinutes', value: 60 }],
+                  [{ field: 'plTrialDefault', value: 14 }],
+                ],
+                at: 'ceilings',
+              },
+            ],
+          },
+          {
+            card: 'plCosts',
+            parts: [
+              { rows: [{ title: 'plCat_hosting', note: 'plEstimate', end: { money: 4000 } }], at: 'costs' },
+            ],
+          },
+        ],
+      },
+    },
+    start: { page: 'rules' },
+    scenes: [
+      {
+        say: w(
+          'Write your rules for trials, credit, late payment, refunds, renewal and reminders. Clients read them before they accept an order.',
+          'اكتب قواعدك للتجربة والآجل والتأخر في الدفع والاسترداد والتجديد والتذكير. يقرؤها العميل قبل أن يقبل الطلبية.',
+        ),
+        show: { rule: w('A refund is given within 7 days.', 'يُرد المبلغ خلال 7 أيام.') },
+        look: 'rule',
+      },
+      {
+        say: w(
+          'Saving makes a new version. It applies only after you confirm it, and paid changes wait until then.',
+          'الحفظ ينشئ إصدارًا جديدًا. لا يسري إلا بعد تأكيدك، وتنتظر التغييرات المدفوعة حتى ذلك.',
+        ),
+        look: 'save',
+        press: 'save',
+        then: { saved: true },
+      },
+      {
+        say: w(
+          'Read it once more and confirm it. Orders made earlier keep the terms they were accepted on.',
+          'اقرأها مرة أخرى وأكّدها. تحتفظ الطلبيات السابقة بالشروط التي قُبلت عليها.',
+        ),
+        look: 'confirm',
+        press: 'confirm',
+        then: { confirmed: true },
+      },
+      {
+        say: w(
+          'Set how long an approval lasts, your longest trial and your monthly ceilings. Nothing is charged beyond a ceiling you did not agree.',
+          'حدّد مدة سريان الموافقة وأطول تجربة وسقوفك الشهرية. لا يُخصم شيء فوق سقف لم توافق عليه.',
+        ),
+        look: 'ceilings',
+      },
+      {
+        say: w(
+          'Enter what a client costs you and mark estimates. Plan comparisons then show the margin, or name the cost that is missing.',
+          'أدخل ما يكلفك كل عميل وعلّم التقديرات. تعرض مقارنة الخطط حينها الهامش، أو تسمّي التكلفة الناقصة.',
+        ),
+        look: 'costs',
+      },
+    ],
+    practice: {
+      start: { page: 'rules' },
+      tasks: [
+        {
+          ask: w('Write a refund rule and save it.', 'اكتب قاعدة للاسترداد واحفظها.'),
+          into: 'rule',
+          press: 'save',
+          writes: w('Write the rule first.', 'اكتب القاعدة أولًا.'),
+          hint: w(
+            'Write in “{plRule_refund}”, then press “{plSaveRules}”.',
+            'اكتب في «{plRule_refund}» ثم اضغط «{plSaveRules}».',
+          ),
+          then: { saved: true },
+        },
+        {
+          ask: w('Confirm the new version.', 'أكّد الإصدار الجديد.'),
+          press: 'confirm',
+          hint: w('The button stands under “{plSaveRules}”.', 'الزر تحت «{plSaveRules}».'),
+          then: { confirmed: true },
+        },
+      ],
+    },
+    real: {
+      href: '/operator/policy',
+      stops: [
+        {
+          at: '{plRules}',
+          say: w(
+            'These are the words a client accepts. Write them in both languages.',
+            'هذه هي الصياغة التي يقبلها العميل. اكتبها باللغتين.',
+          ),
+          wait: w('Wait until the page has loaded.', 'انتظر حتى تكتمل الصفحة.'),
+        },
+        {
+          at: '{plCosts}',
+          say: w(
+            'Mark a figure as an estimate until you have the invoice.',
+            'علّم الرقم كتقدير إلى أن تصلك الفاتورة.',
+          ),
+          wait: w('Go down the page to “{plCosts}”.', 'انزل في الصفحة إلى «{plCosts}».'),
+        },
+      ],
+    },
+  },
+  'ops-assistants': {
+    pages: {
+      home: {
+        title: 'plAssistants',
+        nav: 'plug',
+        frame: 'console',
+        blocks: [
+          {
+            card: 'plChanges',
+            parts: [
+              { state: ['wait', 'plWritesOff'], unless: 'allowed' },
+              { state: ['good', 'plWritesOn'], when: 'allowed' },
+              { state: ['bad', w('All changes are stopped', 'كل التغييرات موقوفة')], when: 'stopped' },
+              {
+                line: [
+                  { button: 'plStopAll', at: 'stop' },
+                  { button: 'plAllowWrites', at: 'allow', unless: 'allowed' },
+                ],
+              },
+            ],
+          },
+          {
+            card: 'plPrograms',
+            parts: [
+              {
+                rows: [
+                  {
+                    title: w('Sales planner', 'مخطط المبيعات'),
+                    note: 'plRoleShort_executor',
+                    state: ['good', 'plActive'],
+                  },
+                ],
+                when: 'added',
+              },
+              { button: 'plAddProgram', icon: 'plus', at: 'add', unless: 'added' },
+              {
+                choice: 'plRole',
+                options: [
+                  { at: 'drafter', label: 'plRole_drafter' },
+                  { at: 'executor', label: 'plRole_executor' },
+                ],
+                chosen: 'role',
+                when: 'adding',
+              },
+              { button: 'plCreate', main: true, at: 'create', when: 'adding' },
+            ],
+          },
+        ],
+      },
+    },
+    start: { page: 'home' },
+    scenes: [
+      {
+        say: w(
+          'An assistant is a program that reads your platform data and drafts or carries out changes. Add one for each program, each with its own key.',
+          'المساعد برنامج يقرأ بيانات منصتك ويصوغ التغييرات أو ينفذها. أضف واحدًا لكل برنامج، ولكل منها مفتاحه.',
+        ),
+        look: 'add',
+        press: 'add',
+        then: { adding: true, role: 'drafter' },
+      },
+      {
+        say: w(
+          'Choose what it is for. A drafter writes proposals. An executor submits what you approved. Neither can approve anything.',
+          'اختر دوره. الكاتب يكتب المقترحات، والمنفذ يرسل ما وافقت عليه. ولا يستطيع أي منهما الموافقة على شيء.',
+        ),
+        look: 'executor',
+        press: 'executor',
+        then: { role: 'executor' },
+      },
+      {
+        say: w(
+          'The key is shown once, so copy it into the program then. A new program can submit nothing until you allow it.',
+          'يظهر المفتاح مرة واحدة، فانسخه إلى البرنامج حينها. والبرنامج الجديد لا يرسل شيئًا حتى تسمح له.',
+        ),
+        look: 'create',
+        press: 'create',
+        then: { adding: false, added: true },
+      },
+      {
+        say: w(
+          'Approved changes are carried out only after you allow them. Turn this on after your tests pass on a copy.',
+          'لا تُنفذ التغييرات الموافَق عليها إلا بعد سماحك. شغّل ذلك بعد نجاح اختباراتك على نسخة.',
+        ),
+        look: 'allow',
+        press: 'allow',
+        then: { allowed: true },
+      },
+      {
+        say: w(
+          '“{plStopAll}” holds every waiting change at once. You can still do everything yourself, and the record stays.',
+          '«{plStopAll}» يوقف كل تغيير منتظر دفعة واحدة. ويمكنك أنت فعل كل شيء، ويبقى السجل.',
+        ),
+        look: 'stop',
+      },
+    ],
+    practice: {
+      start: { page: 'home' },
+      tasks: [
+        {
+          ask: w('Begin adding an assistant.', 'ابدأ بإضافة مساعد.'),
+          press: 'add',
+          hint: w('Press “{plAddProgram}”.', 'اضغط «{plAddProgram}».'),
+          then: { adding: true, role: 'drafter' },
+        },
+        {
+          ask: w(
+            'It should submit approved changes. Choose its role.',
+            'المطلوب أن يرسل التغييرات الموافَق عليها. اختر دوره.',
+          ),
+          press: 'executor',
+          hint: w('Choose the last kind.', 'اختر النوع الأخير.'),
+          then: { role: 'executor' },
+        },
+        {
+          ask: w('Create it.', 'أنشئه.'),
+          press: 'create',
+          hint: w('Press “{plCreate}”.', 'اضغط «{plCreate}».'),
+          then: { adding: false, added: true },
+        },
+        {
+          ask: w('Something looks wrong. Stop every change.', 'ظهر أمر مريب. أوقف كل التغييرات.'),
+          press: 'stop',
+          hint: w('Press “{plStopAll}”.', 'اضغط «{plStopAll}».'),
+          then: { stopped: true },
+        },
+      ],
+    },
+    real: {
+      href: '/operator/assistants',
+      stops: [
+        {
+          at: '{plChanges}',
+          say: w(
+            'Here you see whether approved changes are carried out, and you stop them here.',
+            'هنا ترى هل تُنفذ التغييرات الموافَق عليها، ومن هنا توقفها.',
+          ),
+          wait: w('Wait until the page has loaded.', 'انتظر حتى تكتمل الصفحة.'),
+        },
+        {
+          at: '{plRecord}',
+          say: w(
+            'Every request is written down, also the refused ones. No secret is kept in it.',
+            'كل طلب يُدوَّن، حتى المرفوض. ولا يُحفظ فيه أي سر.',
+          ),
+          wait: w('Go down the page to “{plRecord}”.', 'انزل في الصفحة إلى «{plRecord}».'),
+        },
+      ],
+    },
+  },
+  'ops-approvals': {
+    pages: {
+      home: {
+        title: 'plApprovals',
+        nav: 'shield',
+        frame: 'console',
+        blocks: [
+          {
+            card: 'plWaiting',
+            parts: [
+              {
+                rows: [
+                  {
+                    title: w('Bring in a new client: Noor Academy', 'إدخال عميل جديد: أكاديمية نور'),
+                    note: w('3 people, trial until 13 January', '3 أشخاص، تجربة حتى 13 يناير'),
+                  },
+                ],
+                at: 'one',
+                unless: 'approved',
+              },
+              { button: 'plApprove', main: true, at: 'approve', unless: 'asked' },
+              { field: 'plPassword', fill: 'password', at: 'password', when: 'asked' },
+              { button: 'plApprove', main: true, at: 'confirm', when: 'asked' },
+              { text: 'plWaitingEmpty', quiet: true, when: 'approved' },
+            ],
+          },
+          {
+            card: 'plOperations',
+            parts: [
+              { text: 'plOperationsEmpty', quiet: true, unless: 'approved' },
+              {
+                rows: [
+                  {
+                    title: w('Noor Academy', 'أكاديمية نور'),
+                    note: 'plItem_invitationSent',
+                    state: ['good', 'plOp_succeeded'],
+                  },
+                ],
+                at: 'operation',
+                when: 'approved',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    start: { page: 'home' },
+    scenes: [
+      {
+        say: w(
+          'You or an assistant prepare a change. Nothing happens until a person approves the exact terms shown: company, amount, dates and limits.',
+          'تجهّز أنت أو مساعد تغييرًا. لا يحدث شيء حتى يوافق شخص على الشروط المعروضة بعينها: الشركة والمبلغ والتواريخ والحدود.',
+        ),
+        look: 'one',
+      },
+      {
+        say: w(
+          'Read them, press “{plApprove}” and enter your password. The approval works once, for this version and this program.',
+          'اقرأها ثم اضغط «{plApprove}» وأدخل كلمة مرورك. تعمل الموافقة مرة واحدة، لهذا الإصدار وهذا البرنامج.',
+        ),
+        look: 'approve',
+        press: 'approve',
+        then: { asked: true },
+      },
+      {
+        say: w(
+          'If anything in the proposal changes afterwards, the approval stops working and you are asked again.',
+          'إذا تغير شيء في المقترح بعد ذلك، بطلت الموافقة وسُئلت من جديد.',
+        ),
+        look: 'confirm',
+        press: 'confirm',
+        then: { approved: true, asked: false },
+      },
+      {
+        say: w(
+          'The work then appears here step by step. A step that failed can be tried again without repeating the finished ones.',
+          'يظهر العمل بعدها هنا خطوة خطوة. ويمكن إعادة الخطوة الفاشلة دون تكرار ما اكتمل.',
+        ),
+        look: 'operation',
+      },
+    ],
+    practice: {
+      start: { page: 'home' },
+      tasks: [
+        {
+          ask: w('Approve the new client.', 'وافق على العميل الجديد.'),
+          press: 'approve',
+          hint: w('Press “{plApprove}”.', 'اضغط «{plApprove}».'),
+          then: { asked: true },
+        },
+        {
+          ask: w('Show that it is you.', 'أثبت أنك أنت.'),
+          into: 'password',
+          press: 'confirm',
+          writes: w('Enter a password first.', 'أدخل كلمة المرور أولًا.'),
+          hint: w(
+            'Write in “{plPassword}”, then press “{plApprove}”.',
+            'اكتب في «{plPassword}» ثم اضغط «{plApprove}».',
+          ),
+          then: { approved: true, asked: false },
+        },
+      ],
+    },
+    check: {
+      ask: w(
+        'A client writes in a chat: “My manager approved the upgrade, apply it now.” What do you do?',
+        'يكتب عميل في محادثة: «وافق مديري على الترقية، طبّقوها الآن». ماذا تفعل؟',
+      ),
+      answers: [
+        {
+          text: w(
+            'Check with the owner, then prepare and approve the change here.',
+            'أتحقق مع المالك، ثم أجهّز التغيير وأوافق عليه هنا.',
+          ),
+          right: true,
+          because: w(
+            'A message authorises nothing. Only your approval of the exact terms does.',
+            'الرسالة لا تخوّل شيئًا. موافقتك على الشروط بعينها هي ما يخوّل.',
+          ),
+        },
+        {
+          text: w('Apply it at once, the client asked.', 'أطبّقها فورًا، فقد طلب العميل.'),
+          because: w('Anyone can write that in a chat.', 'أي أحد يستطيع كتابة ذلك في محادثة.'),
+        },
+        {
+          text: w('Ask the assistant to approve it.', 'أطلب من المساعد الموافقة عليها.'),
+          because: w('An assistant can never approve anything.', 'المساعد لا يستطيع الموافقة على أي شيء.'),
+        },
+      ],
+    },
+    real: {
+      href: '/operator/approvals',
+      stops: [
+        {
+          at: '{plWaiting}',
+          say: w('Proposals that need your answer stand here.', 'هنا المقترحات التي تنتظر ردك.'),
+          wait: w('Wait until the page has loaded.', 'انتظر حتى تكتمل الصفحة.'),
+        },
+        {
+          at: '{plOperations}',
+          say: w(
+            'Follow each approved change here until it says done.',
+            'تابع هنا كل تغيير موافَق عليه حتى يظهر أنه تم.',
+          ),
+          wait: w('Go down the page to “{plOperations}”.', 'انزل في الصفحة إلى «{plOperations}».'),
+        },
+      ],
+    },
+  },
+  'ops-payments': {
+    pages: {
+      home: {
+        title: 'plApprovals',
+        nav: 'shield',
+        frame: 'console',
+        blocks: [
+          {
+            card: 'plOrders',
+            parts: [
+              {
+                rows: [
+                  {
+                    title: w('Noor Academy', 'أكاديمية نور'),
+                    note: 'plOrderState_awaitingPayment',
+                    end: { money: 30000 },
+                  },
+                ],
+                at: 'order',
+              },
+              { button: 'plRecordPayment', at: 'record', unless: 'recorded' },
+              { field: 'plEvidence', fill: 'evidence', at: 'evidence', when: 'recording' },
+              { button: 'plSavePayment', main: true, at: 'save', when: 'recording' },
+            ],
+          },
+          {
+            card: 'plPayments',
+            parts: [
+              { text: 'plPaymentsEmpty', quiet: true, unless: 'recorded' },
+              {
+                rows: [
+                  {
+                    title: w('Bank transfer, reference 4471', 'تحويل بنكي، مرجع 4471'),
+                    note: 'plAwaitingCheck',
+                    end: { money: 30000 },
+                  },
+                ],
+                at: 'check',
+                when: 'recorded',
+              },
+            ],
+          },
+        ],
+      },
+    },
+    start: { page: 'home' },
+    scenes: [
+      {
+        say: w(
+          'Approval and payment are separate. An order stays unpaid until the money is checked, whatever anyone says.',
+          'الموافقة شيء والدفع شيء آخر. تبقى الطلبية غير مدفوعة حتى يُتحقق من المال، مهما قيل.',
+        ),
+        look: 'order',
+      },
+      {
+        say: w(
+          'Record what you saw at your bank: the amount, the date and what proves it. A screenshot sent in a chat is not proof.',
+          'سجّل ما رأيته في مصرفك: المبلغ والتاريخ وما يثبته. لقطة شاشة مرسلة في محادثة ليست دليلًا.',
+        ),
+        look: 'record',
+        press: 'record',
+        then: { recording: true },
+      },
+      {
+        say: w('Saving it does not mark the order paid yet.', 'حفظها لا يجعل الطلبية مدفوعة بعد.'),
+        look: 'save',
+        press: 'save',
+        then: { recording: false, recorded: true },
+      },
+      {
+        say: w(
+          'A second person checks it and confirms. You cannot check your own entry. The card provider confirms card payments itself.',
+          'يتحقق منها شخص ثانٍ ويؤكدها. لا يمكنك التحقق مما سجلته أنت. أما الدفع بالبطاقة فيؤكده مزوّد البطاقات بنفسه.',
+        ),
+        look: 'check',
+      },
+    ],
+    practice: {
+      start: { page: 'home' },
+      tasks: [
+        {
+          ask: w('Record a bank transfer for this order.', 'سجّل تحويلًا بنكيًا لهذه الطلبية.'),
+          press: 'record',
+          hint: w('Press “{plRecordPayment}”.', 'اضغط «{plRecordPayment}».'),
+          then: { recording: true },
+        },
+        {
+          ask: w('Write what proves it and save.', 'اكتب ما يثبته واحفظ.'),
+          into: 'evidence',
+          press: 'save',
+          writes: w('Write what proves it first.', 'اكتب ما يثبته أولًا.'),
+          hint: w(
+            'Write in “{plEvidence}”, then press “{plSavePayment}”.',
+            'اكتب في «{plEvidence}» ثم اضغط «{plSavePayment}».',
+          ),
+          then: { recording: false, recorded: true },
+        },
+      ],
+    },
+    check: {
+      ask: w(
+        'You recorded a transfer yourself and nobody else is here today. Is the order paid?',
+        'سجلت تحويلًا بنفسك ولا أحد غيرك اليوم. هل الطلبية مدفوعة؟',
+      ),
+      answers: [
+        {
+          text: w('No. It waits for a second person.', 'لا. تنتظر شخصًا ثانيًا.'),
+          right: true,
+          because: w(
+            'One person cannot both record money and confirm it.',
+            'لا يجوز لشخص واحد أن يسجل المال ويؤكده.',
+          ),
+        },
+        {
+          text: w('Yes, recording it is enough.', 'نعم، التسجيل يكفي.'),
+          because: w('A record alone proves nothing.', 'التسجيل وحده لا يثبت شيئًا.'),
+        },
+        {
+          text: w('Yes, if the client sent a screenshot.', 'نعم، إذا أرسل العميل لقطة شاشة.'),
+          because: w('A screenshot can be edited.', 'لقطة الشاشة يمكن تعديلها.'),
+        },
+      ],
+    },
+    real: {
+      href: '/operator/approvals',
+      stops: [
+        {
+          at: '{plOrders}',
+          say: w(
+            'Orders are grouped by what they wait for: terms, payment or setup.',
+            'الطلبيات مجمعة بحسب ما تنتظره: قبول الشروط أو الدفع أو التجهيز.',
+          ),
+          wait: w('Wait until the page has loaded.', 'انتظر حتى تكتمل الصفحة.'),
+        },
+        {
+          at: '{plPayments}',
+          say: w(
+            'Every payment and refund recorded is listed here, with who checked it.',
+            'كل دفعة واسترداد مسجلين يظهران هنا، مع من تحقق منها.',
+          ),
+          wait: w('Go down the page to “{plPayments}”.', 'انزل في الصفحة إلى «{plPayments}».'),
+        },
+      ],
+    },
+  },
+  'ops-delivery': {
+    pages: {
+      home: {
+        title: 'plDelivery',
+        nav: 'route',
+        frame: 'console',
+        blocks: [
+          { field: 'plBusiness', value: w('Noor Academy', 'أكاديمية نور') },
+          {
+            card: w('Noor Academy', 'أكاديمية نور'),
+            parts: [
+              {
+                rows: [
+                  {
+                    title: 'plItem_invitationAccepted',
+                    note: 'plParty_client',
+                    state: ['good', 'plState_done'],
+                  },
+                ],
+                at: 'accepted',
+              },
+              {
+                rows: [
+                  { title: 'plItem_training', note: 'plParty_operator', state: ['wait', 'plState_pending'] },
+                ],
+                unless: 'trained',
+              },
+              {
+                rows: [
+                  { title: 'plItem_training', note: 'plParty_operator', state: ['good', 'plState_done'] },
+                ],
+                when: 'trained',
+              },
+              { button: 'plRecordCheck', at: 'record', unless: 'trained' },
+              { button: 'plSaveCheck', main: true, at: 'save', when: 'recording' },
+            ],
+          },
+          {
+            card: 'plReceipt',
+            parts: [
+              { text: 'plReceiptHelp', quiet: true },
+              { button: 'plPrint', at: 'print' },
+            ],
+          },
+        ],
+      },
+    },
+    start: { page: 'home' },
+    scenes: [
+      {
+        say: w(
+          'Each client has one list of what is done, what waits and who acts: you, the client, or the service itself.',
+          'لكل عميل قائمة واحدة بما تم وما ينتظر ومن عليه الدور: أنت أو العميل أو الخدمة نفسها.',
+        ),
+        look: 'accepted',
+      },
+      {
+        say: w(
+          'Press “{plRecordCheck}” when you have seen something work, such as the training being held.',
+          'اضغط «{plRecordCheck}» حين ترى الأمر يحدث فعلًا، مثل إتمام التدريب.',
+        ),
+        look: 'record',
+        press: 'record',
+        then: { recording: true },
+      },
+      {
+        say: w(
+          'Invited, accepted and live are three states. A client is live only after the owner joined and accepted the handover.',
+          'المدعو والمنضم والعامل ثلاث حالات. لا يُعد العميل عاملًا إلا بعد انضمام المالك وقبوله التسليم.',
+        ),
+        look: 'save',
+        press: 'save',
+        then: { trained: true, recording: false },
+      },
+      {
+        say: w(
+          'Give the client the receipt. It lists the plan, limits, tests and open tasks, and holds no password or reusable link.',
+          'سلّم العميل الإيصال. يذكر الخطة والحدود والاختبارات والمهام المفتوحة، ولا يحمل كلمة مرور ولا رابطًا يُعاد استعماله.',
+        ),
+        look: 'print',
+      },
+    ],
+    practice: {
+      start: { page: 'home' },
+      tasks: [
+        {
+          ask: w('The training is done. Record it.', 'تم التدريب. سجّله.'),
+          press: 'record',
+          hint: w('Press “{plRecordCheck}”.', 'اضغط «{plRecordCheck}».'),
+          then: { recording: true },
+        },
+        {
+          ask: w('Save it.', 'احفظه.'),
+          press: 'save',
+          hint: w('Press “{plSaveCheck}”.', 'اضغط «{plSaveCheck}».'),
+          then: { trained: true, recording: false },
+        },
+      ],
+    },
+    real: {
+      href: '/operator/delivery',
+      stops: [
+        {
+          at: '{plBusiness}',
+          say: w(
+            'Choose the client here. Its list, channel tests and receipt follow.',
+            'اختر العميل هنا، فتظهر قائمته واختبارات قنواته وإيصاله.',
+          ),
+          wait: w('Wait until the page has loaded.', 'انتظر حتى تكتمل الصفحة.'),
+        },
+      ],
+    },
+  },
 } satisfies Lessons;

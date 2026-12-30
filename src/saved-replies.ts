@@ -28,7 +28,7 @@ export const savedReplyAction = z.discriminatedUnion('action', [
 export type SavedReply = { id: string; title: string; language: 'en' | 'ar'; body: string };
 type Words = Omit<SavedReply, 'id'>;
 
-async function add(tx: Transaction, workspace: string, { title, language, body }: Words) {
+export async function add(tx: Transaction, workspace: string, { title, language, body }: Words) {
   const { rows } = await tx.query<SavedReply>(
     `insert into saved_replies (workspace_id,id,title,language,body) values ($1,$2,$3,$4,$5)
      on conflict do nothing returning id,title,language,body`,

@@ -133,7 +133,7 @@ const clearPlans = (tx: Transaction, rule: string, by: string) =>
     [rule, by],
   );
 
-async function save(
+export async function save(
   tx: Transaction,
   workspace: string,
   actor: string,

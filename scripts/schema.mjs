@@ -47,6 +47,12 @@ const areas = {
     'report_snapshots touches campaigns campaign_keys ad_accounts ad_units ad_spend ad_spend_days fx_rates exports',
     'conversion_settings conversion_events order_sources sales_targets commission_rules commission_closings commission_lines',
   ],
+  'Connected programs and delivery': [
+    'platform_settings platform_identities platform_tokens platform_audit platform_alerts',
+    'platform_contacts platform_proposals platform_approvals platform_operations platform_operation_steps',
+    'platform_orders platform_payments billing_events platform_cost_rates',
+    'platform_checks platform_delivery platform_acceptances platform_templates template_offers',
+  ],
   'Plans and operation': [
     'workspace_billing platform_plans subscriptions subscription_terms workspace_limits platform_invoices usage_periods use_days platform_costs erased_income',
     'service_pauses health_alerts service_alerts jobs worker_beats request_limits service_pages platform_look meta_requests meta_deliveries schema_migrations',

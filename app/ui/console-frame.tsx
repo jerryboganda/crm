@@ -10,6 +10,7 @@ import { Empty } from './empty';
 import { Page } from './frame';
 import { Icon, type IconName } from './icons';
 import { usePreferences, useText } from './preferences';
+import { AuthenticatorSettings } from './security';
 import { useSession } from './session';
 import { ThemeChoice } from './theme-choice';
 import { Wordmark } from './wordmark';
@@ -18,6 +19,10 @@ const pages: [href: string, name: keyof typeof en, icon: IconName][] = [
   ['/operator', 'operatorConsole', 'steps'],
   ['/operator/businesses', 'bizTitle', 'building'],
   ['/operator/plans', 'opsPlans', 'coins'],
+  ['/operator/approvals', 'plApprovals', 'shield'],
+  ['/operator/delivery', 'plDelivery', 'route'],
+  ['/operator/assistants', 'plAssistants', 'plug'],
+  ['/operator/policy', 'plPolicy', 'draft'],
   ['/operator/pages', 'pagesTitle', 'globe'],
   ['/operator/look', 'platformLook', 'palette'],
   ['/operator/examples', 'examplesTitle', 'check'],
@@ -84,7 +89,9 @@ export function ConsoleFrame({
 }) {
   const t = useText();
   const { locale, setLocale } = usePreferences();
-  const { snapshot, notice, bad, notify, run, busy } = useSession();
+  const { flags, snapshot, notice, bad, notify, run, busy } = useSession();
+  // Where accounts are real, the console opens only to somebody with an authenticator.
+  const locked = (flags.emailRecovery || flags.links) && !!snapshot && !snapshot.rights.enrolled;
   const signOut = useSignOut();
   useEffect(() => {
     if (!notice || bad) return;
@@ -121,7 +128,11 @@ export function ConsoleFrame({
         <>
           <ConsoleNav />
           <main id="main">
-            {bare ? (
+            {locked ? (
+              <Page title={t.operatorConsole}>
+                <AuthenticatorSettings operator />
+              </Page>
+            ) : bare ? (
               children
             ) : (
               <Page title={title ?? t.operatorConsole} note={note}>

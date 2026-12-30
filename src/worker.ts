@@ -42,6 +42,9 @@ import { scheduleDigests, sendDigests } from './digest.ts';
 import { deliverWebhook, tellStopped } from './webhooks.ts';
 import { measureUse, scheduleBilling, tellOwners } from './platform/watch.ts';
 import { scheduleCharges, sendSpending, tellSpending, watchCharges } from './charges/watch.ts';
+import { watchPlatform } from './platform/management/alerts.ts';
+import { settleOrderJob } from './platform/management/ledger.ts';
+import { runOperations } from './platform/management/operations.ts';
 
 export const handlers: Record<string, Handler> = {
   'invitation.send': sendInvitation,
@@ -98,6 +101,7 @@ export const handlers: Record<string, Handler> = {
   'billing.tell': tellOwners,
   'charges.watch': watchCharges,
   'charges.tell': tellSpending,
+  'platform.settle': settleOrderJob,
 };
 
 const run: Runner = (workspace, fn) => scoped('', workspace, fn);
@@ -116,6 +120,9 @@ const rounds: Record<string, () => Promise<unknown>> = {
   shifts: () => watchShifts(),
   days: () => saveDays(),
   sharing: () => watchSharing(),
+  // Before the queue, so that a message an operation asks for leaves in the same round.
+  operations: () => runOperations(),
+  platform: () => watchPlatform(),
   jobs: pool.fill,
   reminders: () => deliverStaffReminders(run),
   escalations: () => deliverInboxEscalations(run),

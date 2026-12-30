@@ -177,6 +177,7 @@ export const lessons = [
   lesson('case-categories', 'setup', set('cases'), leads),
   lesson('rates', 'setup', set('rates'), leads),
   lesson('alerts', 'setup', set('alerts'), owners),
+  lesson('starter', 'setup', set('starter'), owners),
 
   lesson('invite', 'team', set('team'), owners),
   lesson('rights', 'team', set('team'), owners),
@@ -246,6 +247,11 @@ export const lessons = [
   lesson('ops-pages', 'console', '/operator/pages', operator),
   lesson('ops-look', 'console', '/operator/look', operator),
   lesson('ops-examples', 'console', '/operator/examples', operator),
+  lesson('ops-policy', 'console', '/operator/policy', operator),
+  lesson('ops-assistants', 'console', '/operator/assistants', operator),
+  lesson('ops-approvals', 'console', '/operator/approvals', operator),
+  lesson('ops-payments', 'console', '/operator/approvals', operator),
+  lesson('ops-delivery', 'console', '/operator/delivery', operator),
   lesson('ops-device', 'console', '/operator/device', operator),
 ] satisfies readonly Entry[];
 
@@ -402,6 +408,8 @@ export const questioned: readonly LessonId[] = [
   'ops-limits',
   'ops-access',
   'ops-income',
+  'ops-approvals',
+  'ops-payments',
 ];
 
 /** Kept beside the lessons: the welcome was seen, the row on Today was put away, and quick recall was switched off. */

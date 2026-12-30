@@ -83,7 +83,8 @@
         "provisioning.spec.ts",
         "jobs.spec.ts",
         "account-screens.spec.ts",
-        "chatwoot-smoke.mjs"
+        "chatwoot-smoke.mjs",
+        "management.spec.ts"
       ],
       "build": "0.1.0-workspaces",
       "evidence": [
@@ -227,7 +228,8 @@
         "support.spec.ts",
         "support-screens.spec.ts",
         "sale.spec.ts",
-        "links.spec.ts"
+        "links.spec.ts",
+        "management.spec.ts"
       ],
       "build": "0.1.0-links",
       "evidence": [
@@ -236,7 +238,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "The owner made the authenticator optional for every role (DEC-013), and this check asks for it on privileged roles. Awaiting independent review."
+        "The owner made the authenticator optional for every role (DEC-013), and this check asks for it on privileged roles. The service console now requires it wherever accounts are verified (DEC-016), and platform approvals ask for the password and a code (DEC-015). Business owners and managers are offered it and not required. Awaiting independent review."
       ],
       "title": "Identity and staff access",
       "approach": "Build",
@@ -263,7 +265,7 @@
           ],
           "reviewer": null,
           "blockers": [
-            "The owner made the authenticator optional for every role (DEC-013), so it is offered to privileged roles and not required."
+            "The authenticator is required for operators of the service console (DEC-016). For business owners and managers it is offered and not required (DEC-013)."
           ]
         },
         {
@@ -735,7 +737,8 @@
       "verification": "fixture",
       "tests": [
         "platform.spec.ts",
-        "billing-screens.spec.ts"
+        "billing-screens.spec.ts",
+        "management.spec.ts"
       ],
       "build": "0.1.0-reports-billing",
       "evidence": [
@@ -842,7 +845,8 @@
       "verification": "fixture",
       "tests": [
         "platform.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "management.spec.ts"
       ],
       "build": "0.1.0-reports-billing",
       "evidence": [

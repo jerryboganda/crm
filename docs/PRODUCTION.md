@@ -14,6 +14,7 @@ The app starts in production only when every setting below is present and valid.
 | `CRM_S3_ENDPOINT`, `CRM_S3_BUCKET`, `CRM_S3_ACCESS_KEY`, `CRM_S3_SECRET_KEY` | Private file store. `http` is accepted only for a container on the private network. The key needs read, write and list on this bucket and nothing else |
 | `CRM_TRUSTED_PROXIES` | Addresses or CIDR ranges of the reverse proxy and the CDN |
 | `CRM_SIGNUP` | Set to `open` to allow public registration, which needs the mail account. While it is closed, invited people and owners approved in the service console can register |
+| `CRM_ENVIRONMENT` | Optional. `production` (the default) or `staging`. Approvals, tokens and program identities of one installation are refused by the other, so a staging copy of the database cannot act on production |
 | `CRM_CHATWOOT_URL`, `CRM_CHATWOOT_PLATFORM_TOKEN` | Optional pair. Message server address and platform app token. With them each new business gets its own message account. The token reaches every client account, so it stays on the server |
 | `CRM_CHATWOOT_PUBLIC_URL` | Public `https` address of the message server, for Meta. Needed when `CRM_CHATWOOT_URL` is a private address |
 | `CRM_CONTACT_EMAIL` | Optional. Shown on the public front page until **Service console → Name and look of the service** holds a support address |
@@ -46,7 +47,7 @@ Run `npm run worker` beside the app with the same settings. It sets up message a
 
 ## Operators
 
-An operator is an ordinary verified account, added on the server. Its authenticator is optional but worth turning on, because this account reaches every client:
+An operator is an ordinary verified account, added on the server. The service console shows nothing until its authenticator is on, because this account reaches every client:
 
 ```bash
 npm run operator -- add person@example.com
@@ -82,8 +83,8 @@ Owners manage keys under **Settings → Connections**. A new shop key leaves the
 The money clients pay for this product and the money their customers pay them never meet. Billing uses its own Stripe account, secret, webhook address and tables.
 
 1. In Stripe, make a product and a recurring price for each plan. For extra use, make a metered price on a meter that adds up its values.
-2. Use a restricted key with write access to Customers, Checkout Sessions, Subscriptions, Customer portal and Meter events, and read access to Prices, Meters, Invoices and Charges.
-3. Send the events `customer.updated`, `customer.subscription.*`, `invoice.*` and `charge.refunded` to `/api/webhooks/billing`. An event only makes the app read the account again, so a missing or repeated one does no harm.
+2. Use a restricted key with write access to Customers, Checkout Sessions, Subscriptions, Customer portal and Meter events, and read access to Prices, Meters, Invoices, Charges and PaymentIntents.
+3. Send the events `customer.updated`, `customer.subscription.*`, `invoice.*`, `charge.refunded`, `charge.dispute.created`, `charge.dispute.closed`, `checkout.session.completed` and `checkout.session.async_payment_succeeded` to `/api/webhooks/billing`. An event only makes the app read the account again, so a missing or repeated one does no harm.
 4. Turn on the customer portal for payment methods and invoices. Leave plan changes and cancellation off there, because the app shows their effect first.
 5. Put each price on offer under **Service console → Plans and income**. The amounts come from Stripe. The limits are set there.
 

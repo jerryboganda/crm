@@ -443,6 +443,46 @@ erDiagram
 | `commission_closings` | One business. In its copy | `workspace_id` uuid, `id` uuid, `month` date, `closed_by` text, `closed_at` timestamptz |
 | `commission_lines` | One business. In its copy | `workspace_id` uuid, `id` uuid, `closing_id` uuid, `ref` text, `user_id` text, `currency` text, `net` integer, `rate_bps` integer, `amount` integer |
 
+## Connected programs and delivery
+
+```mermaid
+erDiagram
+  platform_approvals ||--o{ platform_operations : has
+  platform_approvals ||--o{ platform_orders : has
+  platform_identities ||--o{ platform_approvals : has
+  platform_identities ||--o{ platform_operations : has
+  platform_identities ||--o{ platform_tokens : has
+  platform_operations ||--o{ platform_operation_steps : has
+  platform_orders ||--o{ platform_acceptances : has
+  platform_orders ||--o{ platform_payments : has
+  platform_plans ||--o{ platform_orders : has
+  platform_proposals ||--o{ platform_approvals : has
+  platform_proposals ||--o{ platform_operations : has
+  platform_proposals ||--o{ platform_orders : has
+```
+
+| Table | Kept for | Columns |
+| --- | --- | --- |
+| `platform_settings` | Shared by the service | `id` boolean, `write_enabled` boolean, `stopped_at` timestamptz?, `stopped_by` text?, `stop_reason` text?, `approval_minutes` integer, `proposal_days` integer, `token_minutes` integer, `trial_days` integer, `credit_days_max` integer, `margin_floor_bps` integer, `daily_operations` integer, `ceilings` jsonb, `rules` jsonb, `rules_version` integer, `rules_confirmed_by` text?, `rules_confirmed_at` timestamptz?, `support_hours` text?, `support_contact` text?, `incident_lead` text?, `escalation` text?, `updated_by` text?, `updated_at` timestamptz |
+| `platform_identities` | Shared by the service | `id` uuid, `client_id` text, `name` text, `role` text, `connection` text, `environment` text, `owner_id` text, `secret_digest` text, `secret_rotated_at` timestamptz, `redirect_uris` text[], `scopes` text[], `actions` text[], `companies` uuid[]?, `shared` boolean, `created_at` timestamptz, `revoked_at` timestamptz?, `revoked_by` text?, `stopped_at` timestamptz?, `stopped_by` text?, `stop_reason` text?, `last_used_at` timestamptz? |
+| `platform_tokens` | Shared by the service | `digest` text, `identity_id` uuid, `kind` text, `family` uuid, `scopes` text[], `resource` text?, `redirect_uri` text?, `challenge` text?, `operator_id` text?, `created_at` timestamptz, `expires_at` timestamptz, `used_at` timestamptz?, `revoked_at` timestamptz? |
+| `platform_audit` | Shared by the service | `seq` bigint, `id` uuid, `at` timestamptz, `correlation` uuid?, `actor` text, `actor_kind` text, `approver` text?, `action` text, `business` uuid?, `proposal_id` text?, `version` integer?, `operation_id` text?, `outcome` text, `reason` text?, `before` jsonb?, `after` jsonb?, `prev_hash` text, `hash` text |
+| `platform_alerts` | Shared by the service | `code` text, `opened_at` timestamptz, `cleared_at` timestamptz?, `detail` text?, `told_at` timestamptz? |
+| `platform_contacts` | Shared by the service | `id` uuid, `ref` text, `business` uuid?, `email` text?, `name` text?, `verification` text, `verified_by` text, `verified_at` timestamptz, `removed_at` timestamptz? |
+| `platform_proposals` | Shared by the service | `id` text, `version` integer, `action` text, `business` uuid, `payload` jsonb, `digest` text, `preview` jsonb, `preconditions` jsonb, `rules_version` integer, `environment` text, `created_by` text, `created_kind` text, `created_at` timestamptz, `expires_at` timestamptz, `superseded_at` timestamptz? |
+| `platform_approvals` | Shared by the service | `id` text, `proposal_id` text, `version` integer, `digest` text, `decision` text, `executor_id` uuid?, `environment` text, `approver_id` text, `proof` text, `note` text?, `created_at` timestamptz, `expires_at` timestamptz, `consumed_at` timestamptz?, `operation_id` text?, `revoked_at` timestamptz?, `revoke_reason` text? |
+| `platform_operations` | Shared by the service | `id` text, `proposal_id` text, `version` integer, `approval_id` text, `executor_id` uuid, `approver_id` text, `business` uuid, `action` text, `idempotency_key` text, `request_digest` text, `environment` text, `correlation` uuid, `status` text, `reason` text?, `step` text?, `run_at` timestamptz, `claimed_until` timestamptz?, `created_at` timestamptz, `updated_at` timestamptz, `finished_at` timestamptz? |
+| `platform_operation_steps` | Shared by the service | `operation_id` text, `position` integer, `name` text, `status` text, `attempts` integer, `detail` jsonb, `error` text?, `started_at` timestamptz?, `finished_at` timestamptz? |
+| `platform_orders` | Shared by the service | `id` uuid, `ref` text, `business` uuid, `proposal_id` text, `version` integer, `action` text, `approval_id` text, `approver_id` text, `plan_id` uuid?, `plan_revision` integer?, `plan_name` text?, `currency` character(3), `amount` integer, `discount` integer, `tax` integer, `seats` integer, `channels` integer?, `numbers` integer?, `months` integer?, `starts_on` date, `ends_before` date, `payment_method` text?, `credit_days` integer?, `rules_version` integer, `created_at` timestamptz, `expires_at` timestamptz, `cancelled_at` timestamptz?, `fulfilled_at` timestamptz?, `term_id` uuid? |
+| `platform_payments` | Shared by the service | `id` uuid, `order_id` uuid, `business` uuid, `source` text, `reference` text, `invoice` text?, `provider_account` text?, `evidence` text?, `currency` character(3), `due` integer, `amount` integer, `refunded` integer, `disputed_at` timestamptz?, `dispute_closed_at` timestamptz?, `received_on` date, `method` text, `recorded_by` text, `recorded_at` timestamptz, `checked_by` text?, `checked_at` timestamptz?, `rejected_at` timestamptz?, `rejected_reason` text? |
+| `billing_events` | Shared by the service | `id` text, `type` text, `happened_at` timestamptz, `received_at` timestamptz, `outcome` text, `reason` text?, `order_ref` text?, `business` uuid?, `amount` integer?, `currency` character(3)?, `reviewed_by` text?, `reviewed_at` timestamptz?, `review_note` text? |
+| `platform_cost_rates` | Shared by the service | `currency` character(3), `category` text, `basis` text, `amount` integer, `paid_by` text, `estimate` boolean, `updated_by` text, `updated_at` timestamptz |
+| `platform_checks` | Shared by the service | `business` uuid, `item` text, `state` text, `note` text?, `checked_by` text, `checked_at` timestamptz |
+| `platform_delivery` | Shared by the service | `business` uuid, `region` text?, `display_name` text?, `next_review` date?, `contracted` jsonb, `updated_by` text, `updated_at` timestamptz |
+| `platform_acceptances` | Shared by the service | `id` uuid, `business` uuid, `kind` text, `order_id` uuid?, `snapshot` jsonb, `digest` text?, `expires_at` timestamptz?, `accepted_at` timestamptz?, `accepted_name` text?, `reference` text?, `created_by` text, `created_at` timestamptz, `revoked_at` timestamptz? |
+| `platform_templates` | Shared by the service | `id` uuid, `name` text, `content` jsonb, `version` integer, `updated_by` text, `updated_at` timestamptz, `removed_at` timestamptz? |
+| `template_offers` | One business. In its copy | `workspace_id` uuid, `id` uuid, `name` text, `content` jsonb, `offered_by` text, `offered_at` timestamptz, `reviewed_by` text?, `reviewed_at` timestamptz?, `dismissed_at` timestamptz? |
+
 ## Plans and operation
 
 ```mermaid
@@ -453,7 +493,7 @@ erDiagram
 | Table | Kept for | Columns |
 | --- | --- | --- |
 | `workspace_billing` | One business. Left out of its copy | `workspace_id` uuid, `trial_started_at` timestamptz, `trial_ends_at` timestamptz, `seat_limit` integer, `reminded_at` timestamptz? |
-| `platform_plans` | Shared by the service | `id` uuid, `price_id` text, `name` text, `currency` character(3), `seat_minor` integer, `every` text, `live` boolean, `channels` integer?, `messages` integer?, `ai_calls` integer?, `storage_mb` integer?, `extras` jsonb, `offered` boolean, `saved_by` text, `saved_at` timestamptz |
+| `platform_plans` | Shared by the service | `id` uuid, `price_id` text, `name` text, `currency` character(3), `seat_minor` integer, `every` text, `live` boolean, `channels` integer?, `messages` integer?, `ai_calls` integer?, `storage_mb` integer?, `extras` jsonb, `offered` boolean, `saved_by` text, `saved_at` timestamptz, `revision` integer |
 | `subscriptions` | One business. Left out of its copy | `workspace_id` uuid, `customer_id` text, `subscription_id` text?, `price_id` text?, `status` text, `seats` integer?, `period_start` timestamptz?, `period_end` timestamptz?, `cancel_at` timestamptz?, `late_since` timestamptz?, `live` boolean, `extras` text[], `extra_cap` integer?, `synced_at` timestamptz?, `ended_at` timestamptz?, `source` text, `reminded` smallint |
 | `subscription_terms` | One business. In its copy | `workspace_id` uuid, `id` uuid, `plan_id` uuid, `plan_name` text, `seats` integer, `months` integer, `amount` integer, `currency` character(3), `starts_at` timestamptz, `ends_at` timestamptz, `ended_at` timestamptz?, `paid_on` date?, `method` text?, `reference` text?, `recorded_by` text, `recorded_at` timestamptz, `refunded` integer |
 | `workspace_limits` | One business. Left out of its copy | `workspace_id` uuid, `seats` integer?, `channels` integer?, `numbers` integer?, `set_by` text, `set_at` timestamptz |

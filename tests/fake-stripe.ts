@@ -190,8 +190,13 @@ export async function fakeStripe(port = 0) {
       return reply(200, customer);
     }
     if (kind === 'checkout') {
-      if (request.method === 'GET') return list(state.sessions.values(), ({ status }) => status === 'open');
       const [, , , , session, act] = url.pathname.split('/');
+      if (request.method === 'GET')
+        return session
+          ? state.sessions.has(session)
+            ? reply(200, state.sessions.get(session))
+            : missing()
+          : list(state.sessions.values(), ({ status }) => status === 'open');
       if (act === 'expire') {
         state.sessions.get(session).status = 'expired';
         return reply(200, state.sessions.get(session));
@@ -200,6 +205,10 @@ export async function fakeStripe(port = 0) {
       made.url = `https://checkout.example.test/${made.id}`;
       state.sessions.set(made.id, made);
       return reply(200, made);
+    }
+    if (kind === 'payment_intents') {
+      const charge = [...state.charges.values()].find((one) => one.payment_intent === id);
+      return charge ? reply(200, { id, object: 'payment_intent', latest_charge: charge }) : missing();
     }
     if (kind === 'billing_portal') return reply(200, { url: `https://portal.example.test/${body.customer}` });
     if (kind === 'charges') return list(state.charges.values());
@@ -275,6 +284,26 @@ export async function fakeStripe(port = 0) {
       if (made.status !== 'open') throw new Error('This payment page is closed');
       made.status = 'complete';
       const line = made.line_items[0];
+      // A page for one payment, such as an order, makes no subscription.
+      if (made.mode === 'payment') {
+        const amount = Number(line.price_data.unit_amount) * Number(line.quantity);
+        const intent = next('pi');
+        state.charges.set(next('ch'), {
+          object: 'charge',
+          payment_intent: intent,
+          amount,
+          amount_refunded: 0,
+          disputed: false,
+          metadata: made.metadata,
+        });
+        Object.assign(made, {
+          payment_status: 'paid',
+          amount_total: amount,
+          currency: line.price_data.currency,
+          payment_intent: intent,
+        });
+        return made;
+      }
       const trialing = made.subscription_data?.trial_end;
       const subscription = {
         id: next('sub'),
@@ -329,13 +358,14 @@ export async function fakeStripe(port = 0) {
       charge.amount_refunded += amount;
     },
     /** A signed event as the provider would post it. */
-    event(type: string, object: object, { secret = fakeKeys.secret, livemode = false } = {}) {
+    event(type: string, object: object, { secret = fakeKeys.secret, livemode = false, account = '' } = {}) {
       const payload = JSON.stringify({
         id: next('evt'),
         object: 'event',
         type,
         livemode,
         created: now(),
+        ...(account && { account }),
         data: { object },
       });
       return { payload, signature: signer.webhooks.generateTestHeaderString({ payload, secret }) };

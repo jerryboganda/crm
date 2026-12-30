@@ -54,7 +54,8 @@
         "provisioning.spec.ts",
         "jobs.spec.ts",
         "account-screens.spec.ts",
-        "chatwoot-smoke.mjs"
+        "chatwoot-smoke.mjs",
+        "management.spec.ts"
       ],
       "dependencies": [
         "0.01"
@@ -113,12 +114,13 @@
         "support.spec.ts",
         "support-screens.spec.ts",
         "sale.spec.ts",
-        "links.spec.ts"
+        "links.spec.ts",
+        "management.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering and workspace administrators",
-      "blocker": "The owner made the authenticator optional for every role (DEC-013), and this check asks for it on privileged roles. Awaiting independent review.",
-      "next": "The owner made the authenticator optional for every role (DEC-013), and this check asks for it on privileged roles. Awaiting independent review.",
+      "blocker": "The owner made the authenticator optional for every role (DEC-013), and this check asks for it on privileged roles. The service console now requires it wherever accounts are verified (DEC-016), and platform approvals ask for the password and a code (DEC-015). Business owners and managers are offered it and not required. Awaiting independent review.",
+      "next": "The owner made the authenticator optional for every role (DEC-013), and this check asks for it on privileged roles. The service console now requires it wherever accounts are verified (DEC-016), and platform approvals ask for the password and a code (DEC-015). Business owners and managers are offered it and not required. Awaiting independent review.",
       "subcases": [
         "S1.04/01",
         "S1.04/02"
@@ -336,7 +338,8 @@
       ],
       "evidence": [
         "platform.spec.ts",
-        "billing-screens.spec.ts"
+        "billing-screens.spec.ts",
+        "management.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and billing",
@@ -387,7 +390,8 @@
       ],
       "evidence": [
         "platform.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "management.spec.ts"
       ],
       "dependencies": [],
       "responsible": "Engineering, operations and billing",

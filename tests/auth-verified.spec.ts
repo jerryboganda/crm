@@ -359,8 +359,18 @@ test('S1.04 · replacing or resetting an authenticator ends sessions and asks fo
       expect([after.status, after.stdout.includes(owner)]).toEqual([0, false]);
       expect(operators('add', manager)).toMatchObject({ status: 0 });
       expect(operators('list').stdout).toContain(manager);
-      expect((await colleague.request.get('/api/operator')).ok()).toBeTruthy();
+      // Without an authenticator an operator is refused, and the console offers only the setup.
+      const refused = await colleague.request.get('/api/operator');
+      expect([refused.status(), (await refused.json()).error]).toEqual([403, 'authenticatorRequired']);
+      const locked = await colleague.newPage();
+      await locked.goto('/operator');
+      await expect(locked.getByText(en.authenticatorAdviceOperator)).toBeVisible();
+      await expect(locked.getByRole('button', { name: en.mfaRequired })).toBeVisible();
+      await expect(locked.getByRole('heading', { name: 'Lost authenticators' })).toHaveCount(0);
+      await checkScreen(locked, 'console-locked', (file) => info.outputPath(`${file}.png`));
+      await locked.close();
       await enrol(colleague.request);
+      expect((await colleague.request.get('/api/operator')).ok()).toBeTruthy();
       const console = await colleague.newPage();
       await console.goto('/operator');
       const lost = console

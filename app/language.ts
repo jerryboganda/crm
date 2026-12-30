@@ -10,6 +10,7 @@ import * as chat from './words/chat.ts';
 import * as systems from './words/systems.ts';
 import * as learn from './words/learn.ts';
 import * as lessons from './words/lessons.ts';
+import * as platform from './words/platform.ts';
 
 export const en = {
   ...entry.en,
@@ -22,6 +23,7 @@ export const en = {
   ...systems.en,
   ...learn.en,
   ...lessons.en,
+  ...platform.en,
   // What the service goes by until its owner names it. A screen gets the present name from `useText`.
   brand: neutralNames.en,
   today: 'Today',
@@ -897,8 +899,8 @@ export const en = {
     'Optional. Add a code from an authenticator app to every sign-in, so a stolen password is not enough to get in.',
   authenticatorAdvice:
     'We advise it strongly for you. Your account can open every customer, or change who may.',
-  authenticatorAdviceOperator:
-    'We advise it strongly for everyone who runs the service. Your account can reach every business on it.',
+  authenticatorMissing: 'Not set up yet.',
+  authenticatorAdviceOperator: 'The service console needs it, because your account reaches every business.',
   authenticatorTurnOff: 'Turn off authenticator',
   authenticatorTurnOffHelp:
     'After this, your password alone opens your account. Your other sessions are signed out.',
@@ -5042,6 +5044,8 @@ export const en = {
   svc_restore_failed_do: 'Do not rely on the newest backup. Make a new one.',
   svc_chat: 'The message server does not answer',
   svc_chat_do: 'Read the logs of chat and chat-jobs. Replies wait and go out later.',
+  svc_recovery_log: 'Point-in-time recovery has stopped',
+  svc_recovery_log_do: 'Read the logs of db and pitr, and check the free disk space.',
   svc_disk: 'The disk is almost full',
   svc_disk_do: 'Remove old images of the app.',
   svc_public: 'The public address does not open',
@@ -5275,6 +5279,7 @@ export const en = {
   did_stages: 'Changed the sales stages',
   did_savedReply: 'Changed a saved reply',
   did_savedView: 'Changed a saved view',
+  did_starterContent: 'Reviewed offered starter content',
   did_channel: 'Changed a channel',
   did_channelMove: 'Recorded who agreed that a WhatsApp number leaves its phone',
   did_channelEnded: 'Disconnected a channel after Meta removed the permission',
@@ -5809,6 +5814,7 @@ export const ar: typeof en = {
   ...systems.ar,
   ...learn.ar,
   ...lessons.ar,
+  ...platform.ar,
   attachments: 'الملفات الخاصة',
   chooseFile: 'اختر ملفًا',
   addFile: 'أضف ملفًا خاصًا',
@@ -6673,7 +6679,8 @@ export const ar: typeof en = {
   authenticatorOff:
     'اختياري. أضف رمزًا من تطبيق المصادقة إلى كل تسجيل دخول، فلا تكفي كلمة مرور مسروقة للدخول.',
   authenticatorAdvice: 'ننصحك به بشدة. يستطيع حسابك فتح كل العملاء أو تغيير من يحق له ذلك.',
-  authenticatorAdviceOperator: 'ننصح به بشدة كل من يدير الخدمة. يصل حسابك إلى كل نشاط فيها.',
+  authenticatorMissing: 'لم يُعدّ بعد.',
+  authenticatorAdviceOperator: 'لوحة الخدمة تشترطه، لأن حسابك يصل إلى كل نشاط فيها.',
   authenticatorTurnOff: 'إيقاف تطبيق المصادقة',
   authenticatorTurnOffHelp: 'بعد ذلك تكفي كلمة المرور وحدها لفتح حسابك. تنتهي جلساتك الأخرى.',
   authenticatorReplace: 'استبدال تطبيق المصادقة',
@@ -10702,6 +10709,8 @@ export const ar: typeof en = {
   svc_restore_failed_do: 'لا تعتمد على أحدث نسخة. أنشئ نسخة جديدة.',
   svc_chat: 'خادم الرسائل لا يستجيب',
   svc_chat_do: 'اقرأ سجلي \u2066chat\u2069 و\u2066chat-jobs\u2069. تنتظر الردود وتخرج لاحقًا.',
+  svc_recovery_log: 'توقف الاسترجاع إلى لحظة محددة',
+  svc_recovery_log_do: 'اقرأ سجلي \u2066db\u2069 و\u2066pitr\u2069 وتحقق من المساحة الخالية.',
   svc_disk: 'مساحة القرص أوشكت على النفاد',
   svc_disk_do: 'احذف صور التطبيق القديمة.',
   svc_public: 'العنوان العام لا يفتح',
@@ -10935,6 +10944,7 @@ export const ar: typeof en = {
   did_stages: 'تعديل مراحل البيع',
   did_savedReply: 'تغيير رد محفوظ',
   did_savedView: 'تغيير عرض محفوظ',
+  did_starterContent: 'مراجعة محتوى بداية معروض',
   did_channel: 'تغيير قناة',
   did_channelMove: 'سجّل من وافق على نقل رقم واتساب من هاتفه',
   did_channelEnded: 'فصل قناة بعد أن ألغت ميتا الإذن',

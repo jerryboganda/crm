@@ -421,7 +421,7 @@ test('PH-W1 · support makes password links for owners only, and the owner reads
   }
 });
 
-test('PH-H6b · owners, managers and operators are advised to use an authenticator, and nobody has to', async ({
+test('PH-H6b · owners and managers are advised to use an authenticator, and the service console requires it', async ({
   browser,
 }, info) => {
   test.setTimeout(150_000);
@@ -451,6 +451,7 @@ test('PH-H6b · owners, managers and operators are advised to use an authenticat
     await inBoth(page, async (t) => {
       await page.goto('/operator');
       await expect(page.getByText(t.authenticatorAdviceOperator)).toBeVisible();
+      await expect(page.getByRole('heading', { name: t.forgottenPasswords })).toHaveCount(0);
     });
   } finally {
     for (const context of Object.values(staff)) await context.close();

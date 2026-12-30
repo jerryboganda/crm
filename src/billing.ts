@@ -8,6 +8,7 @@ import { enqueue, type Job } from './jobs.ts';
 import { limit } from './limits.ts';
 import { homeOf } from './places.ts';
 import { asking, idOf, readEvent, stripeClient } from './platform/stripe.ts';
+import { noteEvent, orderEvent, settleEvent } from './platform/management/card-events.ts';
 import {
   accountOf,
   countUse,
@@ -379,14 +380,25 @@ export const syncJob = ({ workspace_id }: Job) => syncBilling(workspace_id);
 /** Accepts a signed event and asks for a fresh look. A customer of another product on the same account is ignored. */
 export async function receiveBilling(raw: string, signature: string) {
   const event = readEvent(raw, signature);
+  // Every event is noted, and one that was dealt with is only acknowledged.
+  if (!(await noteEvent(event))) return { received: true };
+  const order = await orderEvent(event);
+  if (order && order.why !== 'notAnOrder') {
+    await settleEvent(event.id, order);
+    return { received: true };
+  }
   const about = event.data.object as { object?: string; id?: string; customer?: string | { id: string } };
   const customer = about.object === 'customer' ? about.id : idOf(about.customer);
-  if (!customer) return { received: true };
+  if (!customer) {
+    await settleEvent(event.id, { result: 'ignored' });
+    return { received: true };
+  }
   const { rows } = await scoped('', '', (tx) =>
     tx.query<{ id: string | null }>('select billed_workspace($1) id', [customer]),
   );
   const workspace = rows[0].id;
   if (workspace) await scoped('', workspace, (tx) => enqueue(tx, workspace, 'billing.sync', workspace));
+  await settleEvent(event.id, workspace ? { result: 'applied', business: workspace } : { result: 'ignored' });
   return { received: true };
 }
 

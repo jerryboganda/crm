@@ -32,7 +32,7 @@ export function AuthenticatorSettings({ operator = false }: { operator?: boolean
         </State>
       ) : (
         <State tone="off" icon="minus">
-          {t.authenticatorOff}
+          {operator ? t.authenticatorMissing : t.authenticatorOff}
         </State>
       )}
       {!enrolled && (

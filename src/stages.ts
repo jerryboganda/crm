@@ -152,7 +152,7 @@ async function hide(
   await audit(tx, workspace, actor, 'stage.hidden', id, { after: { deals: rows.length } });
 }
 
-async function change(tx: Transaction, workspace: string, actor: string, action: StageAction) {
+export async function change(tx: Transaction, workspace: string, actor: string, action: StageAction) {
   // One change at a time, or two people could each hide the last stage that the other left.
   await tx.query('select pg_advisory_xact_lock(hashtextextended($1,53053))', [workspace]);
   const all = await listStages(tx);

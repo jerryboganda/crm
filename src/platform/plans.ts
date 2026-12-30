@@ -152,7 +152,7 @@ export async function actPlans(operator: { id: string }, action: z.infer<typeof 
   return { id: rows[0].id };
 }
 
-type Client = {
+export type Client = {
   workspace_id: string;
   name: string;
   standing: Standing;
@@ -190,6 +190,27 @@ type Delivered = {
   /** Free because an advert began the chat or the phone app sent it. */
   exempt: number;
 };
+
+/** What a paying business is agreed to pay a month, in minor units, or nothing when no price is known. */
+export function monthlyRevenue(client: Client, plans: Plan[]) {
+  if (client.source === 'manual')
+    return client.amount === null
+      ? null
+      : { currency: client.currency!, minor: client.amount / client.months! };
+  const plan = plans.find((one) => one.price_id === client.price_id);
+  return plan
+    ? {
+        currency: plan.currency,
+        minor: (plan.seat_minor * (client.seats ?? 0)) / (plan.every === 'year' ? 12 : 1),
+      }
+    : null;
+}
+
+/** A plan by hand is real money, whatever mode the card service is in. */
+export const paysNow = ({ status, live: own, source, standing }: Client, live: boolean) =>
+  source === 'manual'
+    ? standing === 'active' || standing === 'grace'
+    : own === live && ['active', 'past_due'].includes(status ?? '');
 
 /** What the service earns and what it costs, one currency at a time. A test payment never counts as income. */
 export async function readPlans(operator: string) {
@@ -235,12 +256,7 @@ export async function readPlans(operator: string) {
       ).rows,
     }),
   );
-  const paying = clients.filter(({ status, live: own, source, standing }) =>
-    // A plan by hand is real money, whatever mode the card service is in.
-    source === 'manual'
-      ? standing === 'active' || standing === 'grace'
-      : own === live && ['active', 'past_due'].includes(status ?? ''),
-  );
+  const paying = clients.filter((client) => paysNow(client, live));
   const byCurrency = new Map<
     string,
     { currency: string; monthly: number; income: number; refunds: number; costs: number }
@@ -250,14 +266,9 @@ export async function readPlans(operator: string) {
       byCurrency.set(currency, { currency, monthly: 0, income: 0, refunds: 0, costs: 0 });
     return byCurrency.get(currency)!;
   };
-  for (const { price_id, seats, source, amount, currency, months } of paying) {
-    if (source === 'manual') {
-      if (amount !== null) bucket(currency!).monthly += amount / months!;
-      continue;
-    }
-    const plan = plans.find((one) => one.price_id === price_id);
-    if (plan)
-      bucket(plan.currency).monthly += (plan.seat_minor * (seats ?? 0)) / (plan.every === 'year' ? 12 : 1);
+  for (const client of paying) {
+    const due = monthlyRevenue(client, plans);
+    if (due) bucket(due.currency).monthly += due.minor;
   }
   const counts = (row: Income) => row.manual || row.live === live;
   const now = new Date().toISOString().slice(0, 7);
