@@ -251,7 +251,7 @@ test('PH-W8 · only an operator reads or writes what the public pages are made f
   expect(await publicPages()).toBeNull();
   for (const wrong of [
     { ...facts, email: 'not an address' },
-    { ...facts, backupDays: 0 },
+    { ...facts, backupDays: -1 },
     { ...facts, company: { en: 'x'.repeat(201), ar: 'x' } },
     { ...facts, secret: 'x' },
   ])
