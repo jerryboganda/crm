@@ -196,6 +196,16 @@ if (process.argv[2] === 'generate') {
     );
   }
 }
+// The status summary is written by hand, so it is held to the same counts.
+const status = readFileSync(path('STATUS.md'), 'utf8');
+for (const [label, rows] of [
+  ['80 acceptance checks', entries.slice(0, required.length)],
+  ['65 entries from the rest of the brief', entries.slice(required.length)],
+]) {
+  const count = (value) => rows.filter(({ implementation }) => implementation === value).length;
+  const row = `| ${label} | ${count('implemented')} | ${count('partial')} | ${count('open')} |`;
+  assert(status.includes(row), `STATUS.md must read: ${row}`);
+}
 const open = all.filter(({ verification }) => verification !== 'accepted');
 console.log(
   `${required.length} acceptance IDs, ${entries.length - required.length} cross-cutting entries, ${all.length - entries.length} linked subcases, ${open.length} unaccepted; supplement scope ${done} of ${scope.length} built`,

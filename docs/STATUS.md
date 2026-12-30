@@ -6,7 +6,7 @@
 
 | | Built | Partly built | Not started | Accepted by a reviewer |
 | --- | --- | --- | --- | --- |
-| 80 acceptance checks | 68 | 11 | 1 | 0 |
+| 80 acceptance checks | 67 | 12 | 1 | 0 |
 | 65 entries from the rest of the brief | 48 | 10 | 7 | 0 |
 
 "Built" means it works with made-up data in the automated tests. The [checklist](ACCEPTANCE.md) holds the state of each case, the [execution register](EXECUTION_REGISTER.md) its tests and what is missing, and [RELEASE.md](RELEASE.md) who has to act.
