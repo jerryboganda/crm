@@ -2753,6 +2753,8 @@ export const en = {
   answersLoadError: 'The approved answers did not load.',
   answersEmpty: 'No answers yet. Start with the question your customers ask most.',
   answersPrices: 'Leave prices out. They come from your price list or website.',
+  answerConflict:
+    'This gives another price or figure than your price list or another answer. A suggestion that needs it goes to a person until one of them is corrected.',
   answerKind: 'Kind',
   kindFaq: 'Question',
   kindPackage: 'Package details',
@@ -8465,6 +8467,8 @@ export const ar: typeof en = {
   answersLoadError: 'تعذّر تحميل الإجابات المعتمدة.',
   answersEmpty: 'لا توجد إجابات بعد. ابدأ بأكثر سؤال يتكرر من عملائك.',
   answersPrices: 'لا تكتب أسعارًا هنا. تأتي الأسعار من قائمة أسعارك أو موقعك.',
+  answerConflict:
+    'تذكر هذه الإجابة سعرًا أو رقمًا يخالف قائمة الأسعار أو إجابة أخرى. أي اقتراح يحتاج إليها يُحال إلى موظف حتى تُصحَّح إحداهما.',
   answerKind: 'النوع',
   kindFaq: 'سؤال',
   kindPackage: 'تفاصيل باقة',

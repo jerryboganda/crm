@@ -4,6 +4,7 @@ import { act, sell, shop, type Shop } from './commerce';
 import { fakeSite } from './fake-site';
 import { asOwner, person, takesTurns } from './people';
 import { actAccount, accountAction } from '../src/accounts';
+import { answerAction, approvedAnswers } from '../src/ai/answers';
 import { merchantEvent, paymentLink, siteAddress } from '../src/connector';
 import { integrationAction, integrations } from '../src/integrations';
 import { runJobs } from '../src/jobs';
@@ -333,10 +334,24 @@ test('W2, W3, W6 · a website change reaches the catalogue by itself, and an old
   const draft = () =>
     act(business.owner, business.id, { action: 'quote', opportunity: deal, product: pack.product });
   const first = await draft();
+  const { answers } = await approvedAnswers(
+    business.owner.id,
+    business.id,
+    answerAction.parse({
+      action: 'save',
+      kind: 'package',
+      title: 'Price of the pack',
+      body: `The pack costs ${pack.currency} ${pack.amount / 100}.`,
+      product: pack.product,
+    }),
+  );
+  expect(answers[0].conflict).toBe(false);
   site.offers[0].amount = 8000;
   await notice('change-3');
   await jobs();
   expect(await listed(business)).toMatchObject({ 'PACK-3M': 8000 });
+  // The answer now gives the old price, and the screen that keeps it says so.
+  expect((await approvedAnswers(business.owner.id, business.id)).answers[0].conflict).toBe(true);
   expect(await ended(business, first.id)).toBe(true);
   await expect(business.say(first.url)).rejects.toMatchObject({ code: 'invalidQuote' });
 
