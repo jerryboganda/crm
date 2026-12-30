@@ -118,6 +118,7 @@ const inboxDetail = named.extend({
   message_templates: z.array(z.unknown()).nullish().catch(null),
   sender_name_type: text,
   business_name: text,
+  additional_attributes: z.looseObject({ crm_mailbox: text }).nullish().catch(null),
 });
 export type Inbox = z.infer<typeof inboxDetail>;
 
@@ -240,6 +241,75 @@ export class Chatwoot {
         body: { webhook: { subscriptions } },
       },
     );
+  }
+
+  /** The chat a letter opens in an inbox that the app fills itself, for a sender the server may know already. */
+  async openChat(account: number, token: string, inbox: number, person: { email: string; name: string }) {
+    const base = `/api/v1/accounts/${number.parse(account)}`;
+    const source = z.looseObject({ source_id: z.string(), inbox: record });
+    const contact = record.extend({ email: text, contact_inboxes: z.array(source).nullish() });
+    const { payload } = await this.#request(
+      z.object({ payload: z.array(contact) }),
+      `${base}/contacts/search?q=${encodeURIComponent(person.email)}`,
+      { token },
+    );
+    const known = payload.find(({ email }) => email?.toLowerCase() === person.email);
+    let id = known?.id;
+    let sourceId = known?.contact_inboxes?.find((one) => one.inbox.id === inbox)?.source_id;
+    if (id === undefined) {
+      const made = await this.#request(
+        z.object({
+          payload: z.object({ contact: record, contact_inbox: z.object({ source_id: z.string() }) }),
+        }),
+        `${base}/contacts`,
+        { token, body: { inbox_id: inbox, name: person.name.slice(0, 200), email: person.email } },
+      );
+      id = made.payload.contact.id;
+      sourceId = made.payload.contact_inbox.source_id;
+    } else if (!sourceId)
+      ({ source_id: sourceId } = await this.#request(source, `${base}/contacts/${id}/contact_inboxes`, {
+        token,
+        body: { inbox_id: inbox, source_id: crypto.randomUUID() },
+      }));
+    const chat = await this.#request(record, `${base}/conversations`, {
+      token,
+      body: { inbox_id: inbox, contact_id: id, source_id: sourceId },
+    });
+    return chat.id;
+  }
+
+  /** What a customer sent, put into an inbox that the app fills itself. `email` is kept as the message's own. */
+  incomingMessage(
+    account: number,
+    token: string,
+    conversation: number,
+    {
+      content,
+      source,
+      email,
+      files,
+    }: {
+      content: string;
+      source: string;
+      email: object;
+      files: { name: string; type: string; bytes: Uint8Array }[];
+    },
+  ) {
+    const path = `/api/v1/accounts/${number.parse(account)}/conversations/${number.parse(conversation)}/messages`;
+    const attributes = { email };
+    if (!files.length)
+      return this.#request(record, path, {
+        token,
+        body: { content, message_type: 'incoming', source_id: source, content_attributes: attributes },
+      });
+    const form = new FormData();
+    form.set('content', content);
+    form.set('message_type', 'incoming');
+    form.set('source_id', source);
+    form.set('content_attributes', JSON.stringify(attributes));
+    for (const { name, type, bytes } of files)
+      form.append('attachments[]', new Blob([new Uint8Array(bytes)], { type }), name);
+    return this.#request(record, path, { token, body: form });
   }
 
   createTestInbox(account: number, token: string, name: string) {

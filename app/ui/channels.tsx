@@ -83,6 +83,80 @@ const approvals: Record<ChannelAccess['approval'], Label> = {
 };
 const path = '/api/channels';
 
+/** How a sign-in at Microsoft ended, as the address says on the way back. */
+const microsoftEnds: Record<string, Label> = {
+  connected: 'microsoftConnected',
+  refused: 'microsoftRefused',
+  noAccess: 'microsoftNoAccess',
+  expired: 'microsoftExpired',
+  full: 'microsoftFull',
+  failed: 'microsoftFailed',
+};
+
+/** A mailbox at Microsoft 365 is connected by signing in there, with an app the company registered itself. */
+function MicrosoftForm({ back, channel }: { back: string; channel?: ConnectedChannel }) {
+  const t = useText();
+  const { submit, post } = useWorkspace();
+  const fields = [
+    ['mailbox', t.microsoftMailbox, 'email', channel?.address],
+    ['tenant', t.microsoftTenant, 'text', channel?.microsoft?.tenant],
+    ['clientId', t.microsoftClientId, 'text', channel?.microsoft?.client_id],
+    ['clientSecret', t.microsoftSecret, 'password', undefined],
+  ] as const;
+  return (
+    <form
+      className="stack"
+      autoComplete="off"
+      onSubmit={(event) =>
+        submit(event, async (typed) => {
+          const answer = await post(path, {
+            action: 'connect-microsoft',
+            ...Object.fromEntries(typed),
+            name: String(typed.get('name') ?? '').trim() || channel?.name || t.microsoftLine,
+          });
+          location.assign(answer.signInAt);
+        })
+      }
+    >
+      <p className="muted">{t.microsoftHelp}</p>
+      <div className="stack tight">
+        <span className="small muted">{t.microsoftReturn}</span>
+        <code className="breaks" dir="ltr">
+          {back}
+        </code>
+        <div>
+          <CopyButton value={back} name={t.microsoftReturn} look="quiet" />
+        </div>
+      </div>
+      {!channel && (
+        <label>
+          {t.channelName}
+          <input name="name" maxLength={80} dir="auto" placeholder={t.microsoftLine} />
+        </label>
+      )}
+      <div className="fields">
+        {fields.map(([name, label, type, value]) => (
+          <label key={name}>
+            {label}
+            <input
+              name={name}
+              type={type}
+              required
+              dir="ltr"
+              defaultValue={value ?? ''}
+              autoComplete={type === 'password' ? 'new-password' : 'off'}
+            />
+          </label>
+        ))}
+      </div>
+      <p className="small muted">{t.microsoftKept}</p>
+      <div>
+        <Save>{t.microsoftSignIn}</Save>
+      </div>
+    </form>
+  );
+}
+
 function useSend() {
   const { post, cache, refresh, notify } = useWorkspace();
   return async (action: object) => {
@@ -98,6 +172,15 @@ export function Channels() {
   const importing = value?.channels.some(
     ({ history }) => history && ['requested', 'running'].includes(history.state),
   );
+  const { notify } = useWorkspace();
+  useEffect(() => {
+    const address = new URL(location.href);
+    const end = microsoftEnds[address.searchParams.get('microsoft') ?? ''];
+    if (!end) return;
+    address.searchParams.delete('microsoft');
+    history.replaceState(null, '', address);
+    notify(end);
+  }, [notify]);
   useEffect(() => {
     if (!importing) return;
     const timer = window.setInterval(retry, 5_000);
@@ -116,6 +199,7 @@ export function Channels() {
       pages,
       ready: value.ready,
       signIn: value.ready ? (access.kind === 'whatsapp' ? value.signIn : value.pageSignIn) : null,
+      back: value.microsoftReturn,
       none: !used.length,
       late: used.some(({ state }) => state === 'attention') ? 0 : 1,
     };
@@ -207,7 +291,9 @@ function Kind({
   signIn,
   none,
   first,
+  back,
 }: {
+  back: string;
   access: ChannelAccess;
   channels: ConnectedChannel[];
   /** Facebook Pages, whose Instagram accounts are shown here. */
@@ -241,6 +327,11 @@ function Kind({
       <ConnectForm kind={kind} />
     </Fold>
   );
+  const microsoft = kind === 'email' && ready && (
+    <Fold key={`microsoft:${channels.length}`} icon="plus" label={t.microsoftConnect}>
+      <MicrosoftForm back={back} />
+    </Fold>
+  );
   if (none)
     return (
       <section className={`channel-row ${first && kind === 'whatsapp' ? 'is-first' : ''}`} aria-label={label}>
@@ -263,6 +354,7 @@ function Kind({
           <div className="actions">
             {signIn && door && <SignInLink at={signIn} kind={door} first={first && kind === 'whatsapp'} />}
             {connect}
+            {microsoft}
             <Access access={access} />
             {kind === 'whatsapp' && <PhoneStays />}
           </div>
@@ -279,7 +371,7 @@ function Kind({
     >
       <KindName kind={kind} />
       {channels.map((channel) => (
-        <Connected channel={channel} signIn={signIn} key={channel.id} />
+        <Connected channel={channel} signIn={signIn} back={back} key={channel.id} />
       ))}
       {linked.map((page) => (
         <Linked page={page} key={page.id} />
@@ -288,6 +380,7 @@ function Kind({
       <div className="actions channel-foot">
         {signIn && door && <SignInLink at={signIn} kind={door} />}
         {connect}
+        {microsoft}
         <Access access={access} />
         {kind === 'whatsapp' && <PhoneStays />}
       </div>
@@ -424,10 +517,12 @@ function SignInLink({
 function Connected({
   channel,
   signIn,
+  back = '',
   named = false,
 }: {
   channel: ConnectedChannel;
   signIn?: string | null;
+  back?: string;
   /** The heading above already says the name. */
   named?: boolean;
 }) {
@@ -457,7 +552,15 @@ function Connected({
           </>
         )}
       </p>
-      {attention && !channel.phone_off && <ChannelSteps />}
+      {attention && !channel.phone_off && !channel.microsoft && <ChannelSteps />}
+      {channel.microsoft && attention && (
+        <>
+          <p>{channel.microsoft.problem === 'access' ? t.microsoftNoRights : t.microsoftStopped}</p>
+          <Fold icon="mail" label={t.microsoftAgain}>
+            <MicrosoftForm back={back} channel={channel} />
+          </Fold>
+        </>
+      )}
       {(attention || quiet) && signIn && door && (
         <>
           {quiet && !attention && <p>{t.pageQuiet}</p>}

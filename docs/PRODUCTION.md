@@ -224,5 +224,6 @@ Migrations run forward only. Take a dump before upgrading. An upgrade is one tra
 | `181-returned-copies-announced` | Additive. The earlier app works as before |
 | `182-lessons` | Additive. The earlier app has no lessons, and what people finished stays stored. Whoever joins while it runs gets the welcome after going forward again |
 | `183-catalogue-changes` | Additive. The earlier app does not take the website’s notice that its price list changed, and it sends an offer without asking the website for the price again. Look over unsent offers before anybody sends one |
+| `185-microsoft-mail` | Additive. The earlier app does not read or send Microsoft 365 mailboxes: letters stay at Microsoft, and replies written on such a chat are stored and not delivered. Disconnect those mailboxes first, or answer from Outlook meanwhile |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

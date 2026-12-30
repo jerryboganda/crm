@@ -28,6 +28,7 @@ import { historyFor, requestHistory, type HistoryImport } from './history.ts';
 import { ClientError, uuid } from './http.ts';
 import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
+import { forgetMailbox, mailConnect, redirectPath, startMicrosoft } from './microsoft.ts';
 import { call } from './outbound.ts';
 import { clearGrants, recordGrant } from './meta-access.ts';
 import { connectPage, offerPages, renewPage, type OfferedPages } from './meta-pages.ts';
@@ -92,6 +93,7 @@ export const channelAction = z.discriminatedUnion('action', [
     /** The owner agreed that whatever receives this bot's messages now stops receiving them. */
     takeOver: z.literal(true).optional(),
   }),
+  mailConnect,
   z.object({
     action: z.literal('connect-email'),
     name,
@@ -164,11 +166,15 @@ export const channelAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('import-history'), id: uuid, agreed: z.literal(true) }),
 ]);
 type ChannelAction = z.infer<typeof channelAction>;
-type Connect = Extract<ChannelAction, { action: `connect-${string}` }>;
+type Connect = Exclude<
+  Extract<ChannelAction, { action: `connect-${string}` }>,
+  { action: 'connect-microsoft' }
+>;
 type SignIn = Extract<ChannelAction, { action: 'sign-in-whatsapp' }>;
 type Greeting = Extract<ChannelAction, { action: 'channel-greeting' }>;
 type PageAction = Extract<ChannelAction, { action: 'list-pages' | 'sign-in-page' | 'renew-page' }>;
-type Change = Exclude<ChannelAction, Connect | SignIn | Greeting | PageAction>;
+type Microsoft = Extract<ChannelAction, { action: 'connect-microsoft' }>;
+type Change = Exclude<ChannelAction, Connect | Microsoft | SignIn | Greeting | PageAction>;
 
 export type ConnectedChannel = {
   id: string;
@@ -187,6 +193,8 @@ export type ConnectedChannel = {
   move: { approver: string; at: string } | null;
   /** The app is being set up again on a phone, and Meta sends nothing here meanwhile. */
   phone_off: boolean;
+  /** Set for a mailbox at Microsoft 365, which a sign-in there connects. */
+  microsoft: { tenant: string; client_id: string; problem: string | null } | null;
   /** The Instagram account that writes through this Page. */
   linked_name: string | null;
   linked: boolean;
@@ -553,15 +561,28 @@ export async function removeChannel({ workspace_id: workspace, subject: id }: Jo
   } catch (error) {
     if (!(error instanceof ChatwootError && error.status === 404)) throw error;
   }
-  await scoped('', workspace, (tx) => clearGrants(tx, id));
+  await scoped('', workspace, async (tx) => {
+    await clearGrants(tx, id);
+    await forgetMailbox(tx, id);
+  });
 }
 
-export async function channelSettings(actor: string, workspace: string, action?: ChannelAction) {
+export async function channelSettings(
+  actor: string,
+  workspace: string,
+  action?: ChannelAction,
+  /** The address the person is on, where Microsoft sends them back. */
+  from = origin,
+) {
   uuid.parse(workspace);
   let offered: OfferedPages | undefined;
+  let signInAt: string | undefined;
   let change: Change | undefined;
   switch (action?.action) {
     case undefined:
+      break;
+    case 'connect-microsoft':
+      signInAt = await startMicrosoft(actor, workspace, action, from);
       break;
     case 'sign-in-whatsapp':
       await signIn(actor, workspace, action);
@@ -599,6 +620,8 @@ export async function channelSettings(actor: string, workspace: string, action?:
       >(
         `select h.id,h.kind,h.name,h.address,h.state,${teamOf('h')} team_id,h.connected_at,h.snippet,h.signature,
              h.greeting,h.phone_use,h.phone_off,
+             (select json_build_object('tenant',a.tenant,'client_id',a.client_id,'problem',a.problem)
+               from mail_accounts a where a.channel_id=h.id) microsoft,
              case when h.phone_use='moves' then (select json_build_object('approver',m.approver,'at',m.recorded_at) from number_moves m
                where m.channel_id=h.id order by m.recorded_at desc limit 1) end move,h.linked_id,h.linked_name,h.referrals_at is not null referrals,h.checks_from,h.linked_checks_from
            from channels h
@@ -637,6 +660,10 @@ export async function channelSettings(actor: string, workspace: string, action?:
         }),
         /** Only right after a sign-in with Meta: the Pages to choose from. */
         ...(offered && { offered }),
+        /** Only right after asking for it: Microsoft's sign-in page. */
+        ...(signInAt && { signInAt }),
+        /** What the owner registers at Microsoft as the address to come back to. */
+        microsoftReturn: `${from}${redirectPath}`,
       };
     },
     action ? `channel.${action.action}` : 'channel.view',

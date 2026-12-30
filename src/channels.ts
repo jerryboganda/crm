@@ -31,13 +31,19 @@ const kinds: Record<string, ChannelKind> = {
 
 /** What a customer writes to, and the exact outside account that only one business may hold at a time. */
 export function describeInbox(inbox: Inbox) {
-  const kind = inbox.medium === 'whatsapp' ? 'whatsapp' : (kinds[inbox.channel_type] ?? 'test');
+  // A Microsoft 365 mailbox is an inbox that the app fills and sends for. To everyone else it is email.
+  const mailbox = inbox.additional_attributes?.crm_mailbox?.toLowerCase();
+  const kind = mailbox
+    ? 'email'
+    : inbox.medium === 'whatsapp'
+      ? 'whatsapp'
+      : (kinds[inbox.channel_type] ?? 'test');
   const owned = {
     whatsapp: inbox.phone_number,
     sms: inbox.phone_number,
     instagram: inbox.instagram_id,
     messenger: inbox.page_id,
-    email: inbox.email?.toLowerCase(),
+    email: mailbox ?? inbox.email?.toLowerCase(),
     telegram: inbox.bot_name?.toLowerCase(),
     tiktok: inbox.business_id,
     web: null,
@@ -77,7 +83,9 @@ export const channelAtMeta = async (
   ).rows[0];
 
 /** The message server does not know that a number is away while its app is set up again on a phone. */
-const stateNow = "case when channels.phone_off then 'attention' else excluded.state end";
+const stateNow = `case when channels.phone_off or exists (select 1 from mail_accounts a
+  where (a.workspace_id,a.channel_id)=(channels.workspace_id,channels.id) and a.problem is not null)
+  then 'attention' else excluded.state end`;
 
 /** Two businesses can never hold the same number, bot, page or mailbox. The database decides, as no query sees both. */
 export async function recordChannel(tx: Transaction, workspace: string, integration: string, inbox: Inbox) {

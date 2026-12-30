@@ -199,6 +199,16 @@ On a new server, copy the saved `env` folder or its keys into place and run `up.
 
 A person who writes to you with a code can read its state at `/data-deletion`. Whoever wrote to a business as a customer has to ask that business, which removes them under **Settings → Your data**.
 
+## Microsoft 365 mailboxes
+
+A business connects its own or a shared mailbox under **Settings, Channels, Connect Microsoft 365**. Its Microsoft administrator first registers an app in Entra ID:
+
+1. New registration, web platform, with the redirect address that the form shows (`https://<this service>/api/microsoft/callback`).
+2. Delegated Graph permissions `Mail.ReadWrite`, `Mail.Send`, `Mail.ReadWrite.Shared`, `Mail.Send.Shared`, `User.Read` and `offline_access`, with admin consent if the directory requires it.
+3. A client secret. Note when it expires: the line then asks for a new one.
+
+For a shared mailbox the person who signs in needs **Full Access** and **Send As** on it. The worker reads new mail about every minute and sends replies through Graph; only mail that arrives after connecting is read. When Microsoft refuses the key, or the rights go, the line shows that it needs a person, and nothing is read or sent until somebody signs in again. The server must reach `login.microsoftonline.com` and `graph.microsoft.com` over HTTPS.
+
 ## Ad accounts
 
 Each client connects its own ad account under **Settings → Ad accounts**. Nothing has to be set on the server. Before the first client relies on it, try it with a real account:

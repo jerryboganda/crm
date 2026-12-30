@@ -21,6 +21,7 @@ import { askForHistory, finishHistory } from './history.ts';
 import { sendInvitation } from './invitations.ts';
 import { checkGrant, tellRemoved } from './meta-access.ts';
 import { provisionChatwoot } from './provisioning.ts';
+import { fetchMail, scheduleMail } from './microsoft.ts';
 import { jobPool, type Handler } from './jobs.ts';
 import { checkOrder } from './orders.ts';
 import { checkMessage, retryMessage, sendMessage } from './outbox.ts';
@@ -53,6 +54,7 @@ export const handlers: Record<string, Handler> = {
   'message.retry': retryMessage,
   'file.fetch': fetchFile,
   'inbox.catch-up': catchUp,
+  'mail.fetch': fetchMail,
   'queue.drain': drainQueue,
   'queue.pass-on': (job) => passOnWaiting(job),
   'channel.remove': removeChannel,
@@ -105,6 +107,7 @@ const run: Runner = (workspace, fn) => scoped('', workspace, fn);
 const pool = jobPool(handlers);
 const rounds: Record<string, () => Promise<unknown>> = {
   'catch-up': () => scheduleCatchUp(),
+  mail: () => scheduleMail(),
   reconcile: () => scheduleReconcile(),
   billing: () => scheduleBilling(),
   charges: () => scheduleCharges(),

@@ -1688,7 +1688,7 @@ export const en = {
   mailUser: 'User name',
   mailPassword: 'Mailbox password',
   mailHelp:
-    'Use an app password if your mail provider offers one. Gmail asks for one. Mailboxes at Microsoft 365 take no password here, so they cannot be connected. After a password change, connect the same address again.',
+    'Use an app password if your mail provider offers one. Gmail asks for one. Microsoft 365 mailboxes take no password here. Connect them with Connect Microsoft 365. After a password change, connect the same address again.',
   mailSignature: 'Signature',
   mailSignatureHelp:
     'It stands under the name of the person who replies. Leave it empty to show the name of the business.',
@@ -1725,6 +1725,31 @@ export const en = {
   metaHelp:
     'Meta has to approve the app before this channel can be connected here. Record its progress below.',
   secretsHelp: 'These go to your message account and are not shown again.',
+  microsoftConnect: 'Connect Microsoft 365',
+  microsoftAgain: 'Sign in to Microsoft again',
+  microsoftHelp:
+    'For your own mailbox or a shared one. Your Microsoft administrator registers an app for this service and gives it these delegated permissions: Mail.ReadWrite, Mail.Send, Mail.ReadWrite.Shared, Mail.Send.Shared, User.Read and offline_access. For a shared mailbox, the person who signs in needs Full Access and Send As on it.',
+  microsoftReturn: 'Redirect address to register at Microsoft',
+  microsoftMailbox: 'Mailbox address',
+  microsoftTenant: 'Directory (tenant) ID',
+  microsoftClientId: 'Application (client) ID',
+  microsoftSecret: 'Client secret value',
+  microsoftKept:
+    'The secret is stored encrypted and is not shown again. Only new mail is read, from the moment you connect.',
+  microsoftSignIn: 'Sign in with Microsoft',
+  microsoftLine: 'Microsoft 365 mail',
+  microsoftStopped:
+    'Microsoft no longer lets this service in. Nothing is read or sent until somebody signs in again.',
+  microsoftNoRights:
+    'The account that signed in can no longer open this mailbox. Give it access again, then sign in.',
+  microsoftConnected: 'The Microsoft 365 mailbox is connected.',
+  microsoftRefused:
+    'Microsoft did not finish the sign-in. Check the IDs, the secret and the redirect address, then try again.',
+  microsoftNoAccess:
+    'You signed in, but that account cannot open this mailbox. Give it access and try again.',
+  microsoftExpired: 'The sign-in took too long or was already used. Start it again.',
+  microsoftFull: 'Your plan has no room for another channel.',
+  microsoftFailed: 'The sign-in could not be finished. Try again in a minute.',
   channelRefused:
     'The provider refused these details, or the channel is already connected elsewhere. Check them and try again.',
   channelUnknown: 'The provider did not answer. Reload this page before trying again.',
@@ -7440,7 +7465,7 @@ export const ar: typeof en = {
   mailUser: 'اسم المستخدم',
   mailPassword: 'كلمة مرور البريد',
   mailHelp:
-    'استخدم كلمة مرور للتطبيقات إن وفرها مزود البريد، وGmail يطلبها. لا تقبل صناديق Microsoft 365 كلمة مرور هنا، لذلك لا يمكن ربطها. بعد تغيير كلمة المرور، اربط العنوان نفسه مرة أخرى.',
+    'استخدم كلمة مرور للتطبيقات إن وفرها مزود البريد، وGmail يطلبها. لا تقبل صناديق Microsoft 365 كلمة مرور هنا. اربطها من «ربط Microsoft 365». بعد تغيير كلمة المرور، اربط العنوان نفسه مرة أخرى.',
   mailSignature: 'التوقيع',
   mailSignatureHelp: 'يظهر تحت اسم من يكتب الرد. اتركه فارغًا ليظهر اسم النشاط.',
   whatsappHelp:
@@ -7475,6 +7500,29 @@ export const ar: typeof en = {
     'لم ترد ميتا في الوقت المناسب. ربما ارتبط الرقم رغم ذلك، فراجع القنوات بعد دقيقة قبل أن تحاول مجددًا.',
   metaHelp: 'يجب أن توافق ميتا على التطبيق قبل ربط هذه القناة هنا. سجّل تقدم الموافقة أدناه.',
   secretsHelp: 'تُرسل هذه البيانات إلى حساب الرسائل ولا تظهر مجددًا.',
+  microsoftConnect: 'ربط Microsoft 365',
+  microsoftAgain: 'تسجيل الدخول إلى Microsoft مجددًا',
+  microsoftHelp:
+    'لصندوق بريدك أو لصندوق مشترك. يسجّل مسؤول Microsoft لديك تطبيقًا لهذه الخدمة ويمنحه هذه الأذونات المفوّضة: Mail.ReadWrite وMail.Send وMail.ReadWrite.Shared وMail.Send.Shared وUser.Read وoffline_access. وفي الصندوق المشترك يحتاج من يسجّل الدخول إلى إذني «الوصول الكامل» و«الإرسال باسم».',
+  microsoftReturn: 'عنوان إعادة التوجيه الذي يُسجَّل لدى Microsoft',
+  microsoftMailbox: 'عنوان صندوق البريد',
+  microsoftTenant: 'معرّف الدليل (المستأجر)',
+  microsoftClientId: 'معرّف التطبيق (العميل)',
+  microsoftSecret: 'قيمة سر العميل',
+  microsoftKept: 'يُحفظ السر مشفّرًا ولا يظهر مجددًا. يُقرأ البريد الجديد فقط، من لحظة الربط.',
+  microsoftSignIn: 'تسجيل الدخول باستخدام Microsoft',
+  microsoftLine: 'بريد Microsoft 365',
+  microsoftStopped:
+    'لم يعد Microsoft يسمح لهذه الخدمة بالدخول. لن يُقرأ أي بريد ولن يُرسل حتى يسجّل أحدهم الدخول مجددًا.',
+  microsoftNoRights:
+    'لم يعد الحساب الذي سجّل الدخول قادرًا على فتح هذا الصندوق. أعد منحه الصلاحية ثم سجّل الدخول.',
+  microsoftConnected: 'رُبط صندوق بريد Microsoft 365.',
+  microsoftRefused:
+    'لم يُكمل Microsoft تسجيل الدخول. تحقّق من المعرّفات والسر وعنوان إعادة التوجيه ثم أعد المحاولة.',
+  microsoftNoAccess: 'سجّلت الدخول، لكن هذا الحساب لا يستطيع فتح هذا الصندوق. امنحه الصلاحية وأعد المحاولة.',
+  microsoftExpired: 'استغرق تسجيل الدخول وقتًا طويلًا أو استُخدم من قبل. ابدأه من جديد.',
+  microsoftFull: 'لا مكان في خطتك لقناة أخرى.',
+  microsoftFailed: 'تعذّر إكمال تسجيل الدخول. أعد المحاولة بعد دقيقة.',
   channelRefused: 'رفض المزود هذه البيانات، أو أن القناة مرتبطة في مكان آخر. راجعها ثم حاول مجددًا.',
   channelUnknown: 'لم يرد المزود. أعد تحميل الصفحة قبل المحاولة مجددًا.',
   botInUse: 'رسائل هذا البوت يستقبلها نظام آخر الآن. استخدم بوتًا منفصلًا، أو علّم المربع لنقله إلى هنا.',

@@ -150,9 +150,60 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
     });
     return message;
   }
+  /** Senders known to an inbox that an app fills itself, as `contacts_controller.rb` keeps them. */
+  const senders: Row[] = [];
+  const contactCard = (one: Row) => ({
+    id: one.id,
+    name: one.name,
+    email: one.email,
+    contact_inboxes: one.sources.map(({ inbox, source_id }: Row) => ({ source_id, inbox: { id: inbox } })),
+  });
+  function inContacts(method: string, url: URL, account: number, input: any): [number, unknown] {
+    const mine = senders.filter((one) => one.account_id === account);
+    if (method === 'GET' && url.pathname.endsWith('/search')) {
+      const q = url.searchParams.get('q')!.toLowerCase();
+      return [200, { payload: mine.filter(({ email }) => email.includes(q)).map(contactCard) }];
+    }
+    const more = /\/contacts\/(\d+)\/contact_inboxes$/.exec(url.pathname);
+    if (method === 'POST' && more) {
+      const one = mine.find(({ id }) => id === Number(more[1]));
+      if (!one) return [404, {}];
+      one.sources.push({ inbox: input.inbox_id, source_id: input.source_id });
+      return [200, { source_id: input.source_id, inbox: { id: input.inbox_id } }];
+    }
+    if (method === 'POST' && url.pathname.endsWith('/contacts')) {
+      // The server holds one contact for each address.
+      if (mine.some(({ email }) => email === input.email)) return [422, {}];
+      const source_id = `source-${nextId++}`;
+      const one: Row = {
+        id: nextId++,
+        account_id: account,
+        name: input.name,
+        email: input.email,
+        sources: [{ inbox: input.inbox_id, source_id }],
+      };
+      senders.push(one);
+      return [200, { payload: { contact: contactCard(one), contact_inbox: { source_id } } }];
+    }
+    return [404, {}];
+  }
   function inConversation(method: string, path: string, account: number, input: any): [number, unknown] {
     const url = new URL(path, 'http://local');
     const list = /\/conversations$/.exec(url.pathname);
+    if (list && method === 'POST') {
+      const one = senders.find(({ id, account_id }) => id === input.contact_id && account_id === account);
+      if (!one?.sources.some((from: Row) => from.source_id === input.source_id)) return [422, {}];
+      const chat = {
+        id: nextId++,
+        account_id: account,
+        inbox_id: input.inbox_id,
+        contact: { id: one.id, name: one.name, email: one.email },
+        thread: '',
+        updated_at: Date.now(),
+      };
+      conversations.push(chat);
+      return [200, { id: chat.id }];
+    }
     if (list) {
       if (deaf) return [503, {}];
       const since = Date.now() - Number(url.searchParams.get('updated_within')) * 1000;
@@ -202,6 +253,7 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       private: form.get('private') === 'true',
       content_attributes: JSON.parse(String(form.get('content_attributes'))),
       voice: form.get('is_voice_message') === 'true',
+      ...(form.has('source_id') && { source_id: form.get('source_id') }),
       ...Object.fromEntries(
         ['cc_emails', 'subject', 'email_html_content'].flatMap((key) =>
           form.has(key) ? [[key, form.get(key)]] : [],
@@ -249,6 +301,12 @@ export async function fakeChatwoot(platformToken: string, port = 0) {
       const account = Number(chatAccount[1]);
       if (!users.find(({ access_token }) => access_token === token)?.accounts.has(account)) return [401, {}];
       return inConversation(method, path, account, input);
+    }
+    const filing = /^\/api\/v1\/accounts\/(\d+)\/contacts(\/search|\/\d+\/contact_inboxes)?(\?|$)/.exec(path);
+    if (filing && (method === 'POST' || path.includes('/search'))) {
+      const account = Number(filing[1]);
+      if (!users.find(({ access_token }) => access_token === token)?.accounts.has(account)) return [401, {}];
+      return inContacts(method, new URL(path, 'http://local'), account, input);
     }
     const person = /^\/api\/v1\/accounts\/(\d+)\/contacts\/(\d+)$/.exec(path);
     if (person && method === 'DELETE') {

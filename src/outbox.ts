@@ -14,6 +14,7 @@ import { credentialsFor } from './integrations.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { carriesOldPicture } from './library.ts';
 import { carriesOldLink } from './approved-links.ts';
+import { GraphError, mailOfChannel, sendByMail } from './microsoft.ts';
 import { objectStore } from './object-store.ts';
 import type { OutreachKind } from './outreach-text.ts';
 import { isSuspended } from './suspension.ts';
@@ -149,11 +150,12 @@ async function overSince(tx: Transaction, id: string, files: string[]) {
   return (await carriesOldLink(tx, rows[0]?.text ?? '')) ? 'linkOver' : null;
 }
 
-type Route = { account: number; token: string; chat: number };
+type Route = { account: number; token: string; chat: number; mailbox?: string };
 async function link(tx: Transaction, workspace: string, message: Outgoing): Promise<Route | null> {
   const api = message.live ? await credentialsFor(tx, workspace, 'chatwoot', 'api') : null;
   if (!api?.secrets[0] || !message.chat || !message.account) return null;
-  return { account: Number(message.account), token: api.secrets[0], chat: Number(message.chat) };
+  const route = { account: Number(message.account), token: api.secrets[0], chat: Number(message.chat) };
+  return { ...route, mailbox: await mailOfChannel(tx, message.conversation_id) };
 }
 
 /** A reply with several files is several messages. The next one goes as soon as this one is settled. */
@@ -247,7 +249,15 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
     // It has been settled: the agent was switched off, or what it carries has ended.
     if (!leaving) return;
     tried = new Date();
-    const { account, token, chat } = route;
+    const { account, token, chat, mailbox } = route;
+    // The app sends a Microsoft 365 letter itself. What the message server then stores is its record of it.
+    if (mailbox && leaving.mail)
+      await sendByMail(workspace, mailbox, id, {
+        html: leaving.mail.html,
+        cc: leaving.mail.cc,
+        subject: leaving.mail.subject,
+        files: bodies,
+      });
     const sent = await server.sendMessage(account, token, chat, id, {
       // Another automatic reply may have joined this one since it was read.
       content: leaving.mail?.content ?? leaving.text,
@@ -257,6 +267,13 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
     });
     await settle(workspace, id, message.kind, sent);
   } catch (error) {
+    if (error instanceof GraphError && error.refused)
+      return void (await mark(
+        workspace,
+        id,
+        'failed',
+        [401, 403].includes(error.status) ? 'channelOff' : 'refused',
+      ));
     if (error instanceof ChatwootError && error.refused) {
       // The server limits how fast one chat may be written to. Nothing was sent, so waiting is safe.
       const busy = error.status === 422 || error.status === 429;

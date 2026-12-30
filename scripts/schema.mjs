@@ -17,7 +17,7 @@ const areas = {
     'subjects member_subjects subject_pointers',
   ],
   'Channels and connections': [
-    'integrations integration_credentials channels channel_access channel_checks number_moves meta_grants meta_events chatwoot_events',
+    'integrations integration_credentials channels channel_access channel_checks number_moves meta_grants meta_events chatwoot_events mail_accounts mail_threads mail_seen',
     'chatwoot_provisioning',
     'history_imports customer_accounts account_requests api_keys webhook_endpoints webhook_deliveries',
   ],

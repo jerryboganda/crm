@@ -96,6 +96,10 @@ const settled = [
   'attendance_corrections',
   'report_snapshots',
   'comment_actions',
+  // The mailbox, and what was read from it. Keys and reading marks as they are now are the right ones.
+  'mail_accounts',
+  'mail_threads',
+  'mail_seen',
 ];
 
 export type RestoreOptions = {
