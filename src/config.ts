@@ -6,6 +6,8 @@ import { parseVaultKeys } from './vault-keys.ts';
 type Env = Record<string, string | undefined>;
 
 export const isProduction = () => process.env.NODE_ENV === 'production';
+/** Off where the owner of the installation chose to keep no backups. */
+export const backupsOn = () => process.env.CRM_BACKUPS !== 'off';
 
 /** Without a mail account, owners and the operator hand over links themselves. */
 export const sendsMail = () =>

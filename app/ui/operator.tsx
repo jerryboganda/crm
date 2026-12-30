@@ -175,7 +175,8 @@ function Health({ health, copies }: { health: Console['health']; copies: Console
   const t = useText();
   const { date, count } = useFormats(zone);
   const { checked_at, worker_at, overdue_jobs, oldest_overdue } = health;
-  const { outside_at, here_at, seen_at, restored_at } = copies;
+  const none = { outside_at: null, here_at: null, seen_at: null, restored_at: null };
+  const { outside_at, here_at, seen_at, restored_at } = copies ?? none;
   const silent = !worker_at || Date.parse(checked_at) - Date.parse(worker_at) > silence;
   const late = !!outside_at && Date.parse(checked_at) - Date.parse(outside_at) > backupDue;
   const text = !worker_at
@@ -188,14 +189,22 @@ function Health({ health, copies }: { health: Console['health']; copies: Console
   return (
     <div role="status" className="panel vitals">
       <Vital bad={silent || !!overdue_jobs}>{text}</Vital>
-      <Vital bad={!outside_at || late}>
-        {outside_at ? fill(late ? t.copyLate : t.copyOutside, { time: date(outside_at) }) : t.copyOutsideOff}
-      </Vital>
-      {!outside_at && here_at && <Vital>{fill(t.copyHere, { time: date(here_at) })}</Vital>}
-      {seen_at && <Vital>{fill(t.copySeen, { time: date(seen_at) })}</Vital>}
-      <Vital bad={!restored_at}>
-        {restored_at ? fill(t.copyRestored, { time: date(restored_at) }) : t.copyRestoredNever}
-      </Vital>
+      {copies ? (
+        <>
+          <Vital bad={!outside_at || late}>
+            {outside_at
+              ? fill(late ? t.copyLate : t.copyOutside, { time: date(outside_at) })
+              : t.copyOutsideOff}
+          </Vital>
+          {!outside_at && here_at && <Vital>{fill(t.copyHere, { time: date(here_at) })}</Vital>}
+          {seen_at && <Vital>{fill(t.copySeen, { time: date(seen_at) })}</Vital>}
+          <Vital bad={!restored_at}>
+            {restored_at ? fill(t.copyRestored, { time: date(restored_at) }) : t.copyRestoredNever}
+          </Vital>
+        </>
+      ) : (
+        <Vital>{t.copyOff}</Vital>
+      )}
     </div>
   );
 }

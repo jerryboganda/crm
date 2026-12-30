@@ -52,7 +52,7 @@ const en = {
       title: 'Who receives data',
       body: [
         [
-          `Our server and its encrypted backups. They are in: ${f.hosting.en}.`,
+          `${f.backupDays ? 'Our server and its encrypted backups. They are' : 'Our server. It is'} in: ${f.hosting.en}.`,
           'Meta, Telegram or the mail server of the business. Each gets the messages and files of its own channel, once the business connects it.',
           'Meta, when a business chooses to report its sales there. It gets the time and the amount of a paid order with the click on the advert, the customer’s number at Meta or the browser that paid, and hashed email addresses and phone numbers only if the business allows it. It gets no messages, files or names. A customer who tells the business no is left out.',
           'The AI provider the business chooses. It gets recent messages, with email addresses, phone numbers and names taken out where the service recognises them, and voice notes as recorded. This happens only after the business connects one.',
@@ -78,7 +78,7 @@ const en = {
           'When a business closes its account, it has 30 days to change its mind. Then we erase the business, its files and its messages.',
           'After that we keep the date, an anonymous number and what was paid to us.',
           'When one customer is removed, sales totals and the count of delivered messages stay, without a name, a number or words.',
-          `Removed data leaves our backups within ${f.backupDays}.`,
+          ...(f.backupDays ? [`Removed data leaves our backups within ${f.backupDays}.`] : []),
         ],
       ],
     },
@@ -187,10 +187,14 @@ const en = {
         'Chats with customers stay with the business, because they are its own records of orders and requests. The business can delete them at any time.',
       ],
     },
-    {
-      title: 'What stays for a while',
-      body: [`Deleted data leaves our encrypted backups within ${f.backupDays}.`],
-    },
+    ...(f.backupDays
+      ? [
+          {
+            title: 'What stays for a while',
+            body: [`Deleted data leaves our encrypted backups within ${f.backupDays}.`],
+          },
+        ]
+      : []),
   ],
 };
 
@@ -230,7 +234,7 @@ const ar: typeof en = {
       title: 'من تصل إليه البيانات',
       body: [
         [
-          `خادمنا ونسخه الاحتياطية المشفّرة. مكانها: ${f.hosting.ar}.`,
+          `${f.backupDays ? 'خادمنا ونسخه الاحتياطية المشفّرة. مكانها' : 'خادمنا. مكانه'}: ${f.hosting.ar}.`,
           'ميتا أو تيليجرام أو خادم بريد النشاط. تصل إلى كل منها رسائل قناتها وملفاتها فقط، وبعد أن يربطها النشاط.',
           'ميتا، عندما يختار النشاط إبلاغها بمبيعاته. يصل إليها وقت الطلب المدفوع ومبلغه مع النقرة على الإعلان أو رقم العميل لدى ميتا أو المتصفح الذي دفع، والبريد ورقم الهاتف مشفرين في اتجاه واحد وفقط إذا سمح النشاط بذلك. لا تصل إليها رسائل ولا ملفات ولا أسماء. ومن يرفض ذلك لدى النشاط لا يُبلَّغ عن مشترياته.',
           'مزود الذكاء الاصطناعي الذي يختاره النشاط. تصل إليه الرسائل الأخيرة بعد حذف ما تتعرف عليه الخدمة من أسماء وأرقام هواتف وعناوين بريد، والرسائل الصوتية كما سُجلت. لا يحدث ذلك إلا بعد أن يربطه النشاط.',
@@ -256,7 +260,7 @@ const ar: typeof en = {
           'إذا أغلق النشاط حسابه فأمامه 30 يومًا للرجوع عن قراره. بعدها نمحو النشاط وملفاته ورسائله.',
           'بعد ذلك نحتفظ بالتاريخ ورقم مجهول الهوية وما دُفع لنا.',
           'عند حذف عميل واحد تبقى إجماليات المبيعات وعدد الرسائل التي وصلت، بلا اسم ولا رقم ولا كلمات.',
-          `تختفي البيانات المحذوفة من نسخنا الاحتياطية خلال ${f.backupDays}.`,
+          ...(f.backupDays ? [`تختفي البيانات المحذوفة من نسخنا الاحتياطية خلال ${f.backupDays}.`] : []),
         ],
       ],
     },
@@ -363,10 +367,14 @@ const ar: typeof en = {
         'تبقى المحادثات مع العملاء لدى النشاط، لأنها سجلاته الخاصة بالطلبات. ويستطيع النشاط حذفها متى شاء.',
       ],
     },
-    {
-      title: 'ما يبقى لفترة',
-      body: [`تختفي البيانات المحذوفة من نسخنا الاحتياطية المشفّرة خلال ${f.backupDays}.`],
-    },
+    ...(f.backupDays
+      ? [
+          {
+            title: 'ما يبقى لفترة',
+            body: [`تختفي البيانات المحذوفة من نسخنا الاحتياطية المشفّرة خلال ${f.backupDays}.`],
+          },
+        ]
+      : []),
   ],
 };
 
@@ -390,9 +398,12 @@ export const legalText = (
     hosting: told(details.hosting),
     suppliers: told(details.suppliers),
     // Arabic has a different word for one day, a few days and many.
-    backupDays: details.backupDays
-      ? new Intl.NumberFormat(language, { style: 'unit', unit: 'day', unitDisplay: 'long' }).format(
-          details.backupDays,
-        )
-      : gap,
+    backupDays:
+      details.backupDays === 0
+        ? ''
+        : details.backupDays
+          ? new Intl.NumberFormat(language, { style: 'unit', unit: 'day', unitDisplay: 'long' }).format(
+              details.backupDays,
+            )
+          : gap,
   });

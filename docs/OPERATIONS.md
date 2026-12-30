@@ -105,6 +105,8 @@ Reminders and the seven days after the end run by themselves. Automatic work the
 
 ## Backups
 
+**This installation keeps no backups** (decision DEC-015, 30 December 2026). The deployment sets `CRM_BACKUPS=off`: nothing is copied, nothing can be restored, and the keeper only watches the service. `CRM_BACKUPS=on` in `env/compose.env` brings back what this section describes. With backups off, `docker compose exec keeper node scripts/keeper.mjs erase --every-copy` removes the copies made before.
+
 The keeper works every night at `CRM_BACKUP_HOUR`, in UTC. It writes both databases and both file stores to `CRM_BACKUP_REMOTE`, encrypted before they leave, and reads each dump back to compare it.
 
 Each backup carries a list of what it holds: the messages, conversations, customers, orders, payments and refunds, counted at the very moment that the dump shows, and the size of each dump. Once a week the keeper puts both dumps into spare databases and counts again. One number that differs makes the test fail, and the service console names the difference. `replace` makes the same comparison before it touches a live database. A backup from before these lists has none, so it cannot be compared. Copies older than `CRM_BACKUP_DAYS` go, and the newest always stays.

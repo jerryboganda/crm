@@ -79,7 +79,7 @@ services:
     <<: *limits
     image: conversation-sales:${CRM_VERSION:?}
     env_file: env/app.env
-    environment: { CRM_REVISION: '${CRM_VERSION:?}' }
+    environment: { CRM_REVISION: '${CRM_VERSION:?}', CRM_BACKUPS: '${CRM_BACKUPS:-off}' }
     cpus: 1.5
     mem_limit: 768m
     memswap_limit: 768m
@@ -115,11 +115,13 @@ services:
     depends_on:
       prepare: { condition: service_completed_successfully }
 
-  # Backs up every night, reads the copy back, and writes to the operator when something stops, even the worker.
+  # Writes to the operator when something stops, even the worker. Backs up every night unless CRM_BACKUPS is off.
   keeper:
     <<: *limits
     image: conversation-sales-keeper:${CRM_VERSION:?}
     env_file: [env/app.env, env/owner.env, env/keeper.env]
+    # The owner keeps no backups (30 December 2026). CRM_BACKUPS=on in env/compose.env brings them back.
+    environment: { CRM_BACKUPS: '${CRM_BACKUPS:-off}' }
     cpus: 0.5
     mem_limit: 384m
     memswap_limit: 384m

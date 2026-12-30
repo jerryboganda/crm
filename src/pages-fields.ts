@@ -43,6 +43,7 @@ export function missingFrom(details: PagesDetails): Missing[] {
     ...pair('law'),
     ...pair('hosting'),
     ...pair('suppliers'),
-    ...(details.backupDays ? [] : (['backupDays'] as const)),
+    // Zero is how the server says that this installation keeps no backups.
+    ...(details.backupDays || details.backupDays === 0 ? [] : (['backupDays'] as const)),
   ];
 }

@@ -1,4 +1,4 @@
-import { isProduction } from '../../../../src/config';
+import { backupsOn, isProduction } from '../../../../src/config';
 import { scoped } from '../../../../src/db';
 
 export const dynamic = 'force-dynamic';
@@ -7,7 +7,8 @@ export async function GET() {
   const { rows } = await scoped('', '', (tx) =>
     tx.query<{ problem: string }>('select problem from service_health()'),
   );
-  const problems = rows.map(({ problem }) => problem).filter((one) => one !== 'backup' || isProduction());
+  const watched = isProduction() && backupsOn();
+  const problems = rows.map(({ problem }) => problem).filter((one) => one !== 'backup' || watched);
   return Response.json(
     { status: problems.length ? 'attention' : 'ready', problems },
     { status: problems.length ? 503 : 200, headers: { 'cache-control': 'no-store' } },

@@ -176,20 +176,22 @@ function Facts({ view, save }: { view: View; save: (details: PagesDetails, show:
             <span className="hint">{t.pagesOfficerHint}</span>
           </label>
           <h3>{t.pagesGroupData}</h3>
-          <label className="short">
-            {t.pagesBackup}
-            <input
-              id="fact-backupDays"
-              type="number"
-              inputMode="numeric"
-              min={1}
-              max={365}
-              value={draft.backupDays ?? ''}
-              onChange={(event) =>
-                change({ backupDays: event.target.value ? Number(event.target.value) : null })
-              }
-            />
-          </label>
+          {view.backups && (
+            <label className="short">
+              {t.pagesBackup}
+              <input
+                id="fact-backupDays"
+                type="number"
+                inputMode="numeric"
+                min={1}
+                max={365}
+                value={draft.backupDays ?? ''}
+                onChange={(event) =>
+                  change({ backupDays: event.target.value ? Number(event.target.value) : null })
+                }
+              />
+            </label>
+          )}
           {pairs.filter(({ name }) => !company.includes(name)).map(pair)}
           {missing.length > 0 && (
             <div id="pages-missing">

@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { audit } from './access.ts';
 import { requireUser } from './auth.ts';
-import { linksOnly, sendsMail, signupOpen, verifiesAccounts } from './config.ts';
+import { backupsOn, linksOnly, sendsMail, signupOpen, verifiesAccounts } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { identity } from './identity.ts';
@@ -126,7 +126,8 @@ export async function readConsole(operator: string) {
           detail: string | null;
         }>('select * from operator_service_alerts()')
       ).rows,
-      copies: (await tx.query<Copies>('select * from operator_copies()')).rows[0],
+      /** Null where this installation keeps no backups. */
+      copies: backupsOn() ? (await tx.query<Copies>('select * from operator_copies()')).rows[0] : null,
       pauses: (
         await tx.query<{
           workspace_id: string;

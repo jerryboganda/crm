@@ -2,7 +2,9 @@ import { expect, test } from '@playwright/test';
 import { mkdtemp, readdir, readFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { legalText } from '../app/legal-text';
 import { sendTrouble } from '../src/mail';
+import { blankPages, missingFrom } from '../src/pages-fields';
 import { backupDue, look, outdated, stampOf, troubles, type Trouble, type Watch } from '../src/watch';
 
 const quiet: Watch = { seen: [], told: [], toldAt: 0 };
@@ -79,4 +81,17 @@ test('S2.09 · every problem has its own words in both languages', async () => {
   expect(new Set(full.text.match(/•.*/g)).size).toBe(troubles.length);
   const well = sent.find((one) => one !== full);
   expect(well.text).toContain('Working again: the worker, the message server.');
+});
+
+test('DEC-015 · with no backups kept, the public pages promise none and ask for no number of days', () => {
+  const none = { ...blankPages, backupDays: 0 };
+  for (const kind of ['privacy', 'terms', 'deletion'] as const) {
+    expect(JSON.stringify(legalText(kind, 'en', none))).not.toMatch(/backup/i);
+    expect(JSON.stringify(legalText(kind, 'ar', none))).not.toContain('احتياط');
+  }
+  expect(missingFrom(none)).not.toContain('backupDays');
+  expect(missingFrom(blankPages)).toContain('backupDays');
+  expect(JSON.stringify(legalText('privacy', 'en', { ...blankPages, backupDays: 30 }))).toContain(
+    'leaves our backups within 30 days',
+  );
 });

@@ -405,7 +405,7 @@ test('PH-H6b · the console says when copies arrived outside, or that they are o
     restored_at: null,
   });
   await asOwner('insert into worker_beats (name,beat_at) select unnest($1::text[]),now()', [names]);
-  expect(Object.values((await readConsole(staff.id)).copies).every(Boolean)).toBe(true);
+  expect(Object.values((await readConsole(staff.id)).copies!).every(Boolean)).toBe(true);
   await asOwner('delete from worker_beats where name=any($1)', [names]);
 });
 

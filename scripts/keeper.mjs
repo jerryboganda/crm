@@ -18,10 +18,11 @@ const {
 } = process.env;
 const hour = Number(process.env.CRM_BACKUP_HOUR ?? 1);
 const keepDays = Number(process.env.CRM_BACKUP_DAYS ?? 30);
+/** Off where the owner of the installation chose to keep no backups. The watch over the service goes on. */
+const copying = process.env.CRM_BACKUPS !== 'off';
 const missing = Object.entries({
   CRM_MIGRATION_DATABASE_URL: owner,
-  CRM_BACKUP_PASSWORD: password,
-  CRM_BACKUP_SALT: salt,
+  ...(copying && { CRM_BACKUP_PASSWORD: password, CRM_BACKUP_SALT: salt }),
   CRM_OPERATOR_EMAIL: operator,
 }).filter(([, value]) => !value);
 if (missing.length || !(hour >= 0 && hour < 24) || !(keepDays >= 7)) {
@@ -352,14 +353,17 @@ async function backUp(at) {
   await save();
 }
 
+/** What only matters while copies are made. */
+const aboutCopies = ['backup', 'backup-failed', 'backup-local', 'backup-missing', 'restore-failed'];
 async function round() {
-  const found = new Set(state.failed);
-  if (!offServer) found.add('backup-local');
+  const found = new Set(state.failed.filter((code) => copying || !aboutCopies.includes(code)));
+  if (copying && !offServer) found.add('backup-local');
   await answer(`${app}/api/health/work`).then(
     ({ ok, body }) => {
       if (ok) return;
       if (!Array.isArray(body.problems)) return found.add('app');
-      for (const problem of body.problems) if (problem !== 'backup' || offServer) found.add(problem);
+      for (const problem of body.problems)
+        if (problem !== 'backup' || (copying && offServer)) found.add(problem);
     },
     () => found.add('app'),
   );
@@ -392,7 +396,7 @@ async function round() {
   if (!tell) await recordService(pool, watch.told, { details: state.details }).catch(() => {});
   await save();
   // Last, because a storage account that hangs must not hold up the news about everything else.
-  await seeNewest(new Date());
+  if (copying) await seeNewest(new Date());
   await save();
 }
 
@@ -402,6 +406,7 @@ const commands = {
   list: async () =>
     console.log((await copies()).map((one) => one.slice(0, -1)).join('\n') || 'No backup yet'),
   backup: async () => {
+    if (!copying) return console.log('Backups are off (CRM_BACKUPS=off).');
     await backUp(new Date());
     if (state.failed.length) process.exitCode = 1;
   },
@@ -411,6 +416,19 @@ const commands = {
     console.log(`${stamp} is open beside the live database. Next: node scripts/restore.mjs look <business>`);
   },
   close: () => discard(owner, spare),
+  /** Removes every copy there is, for an owner who turned backups off. Nothing can bring them back. */
+  erase: async () => {
+    if (copying || name !== '--every-copy') throw new Error('Set CRM_BACKUPS=off and add --every-copy');
+    for (const folder of ['db', 'files', 'chat-files'])
+      await rclone('purge', `safe:${folder}`).catch((error) => {
+        if (!/not found/i.test(error.message)) throw error;
+      });
+    state.newest = null;
+    await save();
+    const left = await copies().catch(() => []);
+    if (left.length) throw new Error(`Still there: ${left.join(', ')}`);
+    console.log('Every backup copy is erased.');
+  },
   replace: async () => {
     if (!name || sure !== '--everything') throw new Error('Name a backup and add --everything');
     await replaceAll(await chosen(name));
@@ -429,12 +447,14 @@ if (once) {
 }
 const stop = new AbortController();
 for (const signal of ['SIGINT', 'SIGTERM']) process.once(signal, () => stop.abort());
-console.log(`Keeper ready. Backups at ${hour}:00 UTC, kept ${keepDays} days.`);
+console.log(
+  copying ? `Keeper ready. Backups at ${hour}:00 UTC, kept ${keepDays} days.` : 'Keeper ready. Backups are off.',
+);
 while (!stop.signal.aborted) {
   const at = new Date();
   // Somebody may have made a backup by hand, which ends the trouble with the last one.
   Object.assign(state, await notes());
-  if (backupDue(state.backup, hour, at)) await backUp(at);
+  if (copying && backupDue(state.backup, hour, at)) await backUp(at);
   await round().catch((error) => console.error('This look failed.', error.message));
   await new Promise((done) => {
     const wait = setTimeout(done, 300_000);
