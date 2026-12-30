@@ -1730,6 +1730,7 @@ export const en = {
   microsoftHelp:
     'For your own mailbox or a shared one. Your Microsoft administrator registers an app for this service and gives it these delegated permissions: Mail.ReadWrite, Mail.Send, Mail.ReadWrite.Shared, Mail.Send.Shared, User.Read and offline_access. For a shared mailbox, the person who signs in needs Full Access and Send As on it.',
   microsoftReturn: 'Redirect address to register at Microsoft',
+  microsoftName: 'Name for this mailbox',
   microsoftMailbox: 'Mailbox address',
   microsoftTenant: 'Directory (tenant) ID',
   microsoftClientId: 'Application (client) ID',
@@ -7536,6 +7537,7 @@ export const ar: typeof en = {
   microsoftHelp:
     'لصندوق بريدك أو لصندوق مشترك. يسجّل مسؤول Microsoft لديك تطبيقًا لهذه الخدمة ويمنحه هذه الأذونات المفوّضة: Mail.ReadWrite وMail.Send وMail.ReadWrite.Shared وMail.Send.Shared وUser.Read وoffline_access. وفي الصندوق المشترك يحتاج من يسجّل الدخول إلى إذني «الوصول الكامل» و«الإرسال باسم».',
   microsoftReturn: 'عنوان إعادة التوجيه الذي يُسجَّل لدى Microsoft',
+  microsoftName: 'اسم صندوق البريد هذا',
   microsoftMailbox: 'عنوان صندوق البريد',
   microsoftTenant: 'معرّف الدليل (المستأجر)',
   microsoftClientId: 'معرّف التطبيق (العميل)',

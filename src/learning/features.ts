@@ -1466,6 +1466,13 @@ export const taught: Record<string, LessonId> = {
 
 /** What no lesson teaches, and why. */
 export const untaught: Record<string, string> = {
+  'calls/answer': 'A ringing call shows the button on every screen, at the moment it is needed.',
+  'calls/pass': 'A ringing call shows the button on every screen, at the moment it is needed.',
+  'calls/end': 'The panel of a running call holds nothing but the call and this button.',
+  'calls/call': 'Offered only in chats of a line where the owner has switched calls on.',
+  'calls/ask': 'Offered only when Meta says that a customer has not allowed calls yet.',
+  'channel-settings/channel-calls': 'The switch stands beside the number, with what it does written over it.',
+  'microsoft/connect-microsoft': 'The form says what the business’s Microsoft administrator registers first.',
   'billing/refresh': 'The plan page asks for this by itself when an owner comes back from paying',
   'integrations/connect-chatwoot':
     'No screen offers it. Only whoever runs the service sets up the message server',

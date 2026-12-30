@@ -130,7 +130,7 @@ function MicrosoftForm({ back, channel }: { back: string; channel?: ConnectedCha
       </div>
       {!channel && (
         <label>
-          {t.channelName}
+          {t.microsoftName}
           <input name="name" maxLength={80} dir="auto" placeholder={t.microsoftLine} />
         </label>
       )}
