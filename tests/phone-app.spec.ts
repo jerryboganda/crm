@@ -688,6 +688,7 @@ test('PH-M7 · without notifications the app says so, and its title counts what 
     shop,
   );
   await agent.post('/api/workspace', { action: 'join', token: new URL(url).hash.split('.')[1] }, shop);
+  await agent.post('/api/learning', { action: 'mark', mark: 'welcome' }, shop);
   const { viewer } = await whole(page.request, shop);
   const give = async () => {
     await owner.post(

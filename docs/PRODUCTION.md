@@ -222,5 +222,6 @@ Migrations run forward only. Take a dump before upgrading. An upgrade is one tra
 | `179-a-task-for-every-miss` | No going back to an earlier app while messages are being planned: it can mark a message as left as a task without making one, which the database now refuses, so that job fails until the newer app returns |
 | `180-linked-accounts-watched` | Additive. The earlier app writes suggestions without saying which model wrote them, and those count as examples of the agent. Its pause for all AI leaves linked accounts running, so pause those by themselves first |
 | `181-returned-copies-announced` | Additive. The earlier app works as before |
+| `182-lessons` | Additive. The earlier app has no lessons, and what people finished stays stored. Whoever joins while it runs gets the welcome after going forward again |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

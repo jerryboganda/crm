@@ -2,6 +2,18 @@
 
 [العربية](staff.ar.md) · Five minutes to read. Words in **bold** are written on the screen.
 
+## Learn it on the screen
+
+Open **Learn** in the menu. On a phone it is under **More**. The lessons are the ones for your role, in the order you need them: **Your first day**, **Your first week**, **Your first month**. Each takes about a minute.
+
+1. Press **Start this lesson** and watch the short scenes. **Pause** and **Play again** are always there.
+2. Do the task yourself on a made-up customer. Nothing is sent or saved.
+3. Press **Show me on the real page**. The page opens and a light shows the button. Nothing is pressed for you.
+
+**Learn this page**, at the top of a page, opens the lessons about that page. **Everything** has all your lessons and a search. When you get a new right, its lesson stands under **New for you**.
+
+Your lead can see which lessons you finished. Nobody can see a wrong answer or how long you took. Some days after a lesson one question may stand on **Today** while no customer waits. Press **Stop asking me** if you do not want that.
+
 ## Find who is waiting
 
 1. Open **Today**. The customer who has waited longest is under **Next to answer**.

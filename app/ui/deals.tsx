@@ -77,7 +77,7 @@ export function Deals({
     (current.find(({ id }) => id === focus) ?? current[0])?.id ??
     record.orders.find(({ status }) => status === 'paid')?.opportunity_id;
   return (
-    <section aria-label={t.offers}>
+    <section aria-label={t.offers} data-learn="offers">
       <h3>{t.offers}</h3>
       {record.opportunities.length === 0 && (
         <p className="muted">{readOnly ? t.nothingRecorded : t.noOffer}</p>

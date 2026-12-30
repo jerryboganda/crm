@@ -199,7 +199,8 @@
 .prompt-rows > * + * {
   border-block-start: 1px solid var(--hairline);
 }
-.prompt-rows > :is(.setup-prompt, .panel.stack) {
+.prompt-rows > :is(.setup-prompt, .panel.stack),
+.learn-prompt > .setup-prompt {
   display: grid;
   grid-template-columns: 2.5rem minmax(0, 1fr) auto;
   align-items: center;

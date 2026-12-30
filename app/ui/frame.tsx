@@ -3,6 +3,7 @@
 import Link from 'next/link';
 import { ViewTransition, type ReactNode } from 'react';
 import { Icon } from './icons';
+import { LearnThis } from './learn/learn-this';
 
 export function Page({
   title,
@@ -31,7 +32,10 @@ export function Page({
             <h1>{title}</h1>
             {note && <p className="muted">{note}</p>}
           </div>
-          {actions}
+          <div className="page-acts">
+            <LearnThis />
+            {actions}
+          </div>
         </header>
         {children}
       </div>

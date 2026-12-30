@@ -12,6 +12,10 @@ Plan five sessions of about an hour, on different days. Between them the admin w
 - A colleague who can play a member of staff for ten minutes.
 - No real customers. Messages to a real number cannot be called back.
 
+## Lessons on the screen
+
+The app has short lessons for every role under **Learn**. Let the admin finish the lessons of a subject before its session, so the hour goes to practice with the real settings. After the session, **Learn this page** answers most questions on the spot.
+
 ## Session 1: open the business
 
 *Explain:* the business is closed to every other one. Nothing goes out by itself until somebody turns it on.

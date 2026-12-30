@@ -22,6 +22,7 @@ import { type Heard, type Line, useLive } from './live';
 import { heardAt, serverNow } from './now';
 import { type Locale, usePreferences, useText } from './preferences';
 import { isFinal, Refused } from './refused';
+import { BusinessHost } from './learn/hosts';
 import { Shell } from './shell';
 import { ThreadLoader } from './thread-line';
 import { useTitleCount } from './title-count';
@@ -585,22 +586,24 @@ export function SessionProvider({
             {operator ? (
               children
             ) : (
-              <Shell>
-                {!elsewhere ? (
-                  children
-                ) : stuck ? (
-                  <div className="stack" role="alert">
-                    <p>{t.loadError}</p>
-                    <div>
-                      <button className="primary" onClick={() => void goThere()}>
-                        {t.retry}
-                      </button>
+              <BusinessHost>
+                <Shell>
+                  {!elsewhere ? (
+                    children
+                  ) : stuck ? (
+                    <div className="stack" role="alert">
+                      <p>{t.loadError}</p>
+                      <div>
+                        <button className="primary" onClick={() => void goThere()}>
+                          {t.retry}
+                        </button>
+                      </div>
                     </div>
-                  </div>
-                ) : (
-                  <ThreadLoader label={t.loading} />
-                )}
-              </Shell>
+                  ) : (
+                    <ThreadLoader label={t.loading} />
+                  )}
+                </Shell>
+              </BusinessHost>
             )}
           </Gate>
         </DeviceProvider>

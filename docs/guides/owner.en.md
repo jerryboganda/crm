@@ -38,6 +38,14 @@ Only the person who has a conversation writes to its customer. Owners and manage
 
 In **Settings**, under **Saved replies**, you keep the texts your team sends often. Your team inserts them beside the reply box. **Change** gives one new words in its place. Messages that were already sent stay as they were.
 
+### Let them learn on the screen
+
+Everybody who joins gets a welcome of about two minutes and then lessons for their own role under **Learn**. They practise on made-up customers, so no message, sale or report is touched. They can skip the welcome and open it later with **See the welcome again**.
+
+Press **Lessons of the team** to see who finished which lessons. **Suggest a lesson** puts one on that person's **Today**, with your name. You do not see wrong answers or time, because they are not stored. A manager of single teams sees only their own people.
+
+You have a path of your own there too. Each step of **Set up your workspace** also has **See how it works**.
+
 ## Say how fast you want to answer
 
 In **Settings**, open **Working hours and escalations**. Set your opening hours and holidays, then **Reply target (working minutes)**. Only opening time counts. A new business starts with five minutes.

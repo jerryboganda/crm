@@ -52,6 +52,10 @@ test('1.05 · a refreshed conversation keeps the second staff member’s draft b
         await compose.request.post('/api/workspace', { headers: scope, data: { action: 'join', token } })
       ).ok(),
     ).toBeTruthy();
+    const welcome = { action: 'mark', mark: 'welcome' };
+    expect(
+      (await compose.request.post('/api/learning', { headers: scope, data: welcome })).ok(),
+    ).toBeTruthy();
     const second = await compose.newPage();
     await second.goto('/');
     await second.getByRole('link', { name: 'Reply to Sam Example' }).click();

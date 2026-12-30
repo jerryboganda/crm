@@ -68,6 +68,7 @@ async function business(
   const rep = await enter('Rana Rep');
   const { url } = await act({ action: 'invite', email: rep.email, role: 'agent' });
   await rep.post('/api/workspace', { action: 'join', token: new URL(url).hash.split('.')[1] }, id);
+  await rep.post('/api/learning', { action: 'mark', mark: 'welcome' }, id);
   return { id, owner, rep, act, faults };
 }
 const button = (page: Page | Locator, name: string) => page.getByRole('button', { name, exact: true });

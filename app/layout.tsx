@@ -13,6 +13,7 @@ import './styles/areas/reports.css';
 import './styles/areas/people.css';
 import './styles/areas/chat.css';
 import './styles/areas/systems.css';
+import './styles/areas/learn.css';
 import './styles/motion.css';
 import { Suspense } from 'react';
 import { Leaving } from './ui/leaving';

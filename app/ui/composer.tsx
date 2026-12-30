@@ -564,6 +564,7 @@ export function Composer({
           <textarea
             ref={field}
             data-key="reply"
+            data-learn="reply-box"
             placeholder={roomy ? (draft.note ? t.keyNote : wide ? t.replyHint : t.compose) : undefined}
             value={draft.note ? draft.aside.text : draft.text}
             dir="auto"
@@ -688,7 +689,7 @@ export function Composer({
         )}
         <div className="composer-foot">
           <div className="row">
-            <label className="toggle is-switch">
+            <label className="toggle is-switch" data-learn="note">
               <input
                 type="checkbox"
                 data-key="note"
@@ -746,7 +747,12 @@ export function Composer({
                 )}
           </div>
           {/* Tapping Send leaves the keyboard open, so the button does not move away under the finger. */}
-          <div className="composer-send" ref={send} onMouseDown={(event) => event.preventDefault()}>
+          <div
+            className="composer-send"
+            data-learn="send"
+            ref={send}
+            onMouseDown={(event) => event.preventDefault()}
+          >
             {!off && !closed && !theirs && !draft.note && <TimeLeft until={until} />}
             {wide && (
               <span className="send-keys" aria-hidden="true">

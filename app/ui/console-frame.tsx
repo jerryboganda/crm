@@ -22,14 +22,19 @@ const pages: [href: string, name: keyof typeof en, icon: IconName][] = [
   ['/operator/look', 'platformLook', 'palette'],
   ['/operator/examples', 'examplesTitle', 'check'],
   ['/operator/device', 'thisDevice', 'bell'],
+  ['/operator/learn', 'learn', 'learn'],
 ];
+
+/** A lesson has an address of its own below Learn. Every other page is one address. */
+const isHere = (href: string, path: string) =>
+  href === path || (href === '/operator/learn' && path.startsWith(`${href}/`));
 
 /** The way between the pages of the console: a column beside them, and one button above them on a phone. */
 function ConsoleNav() {
   const t = useText();
   const path = usePathname();
   const [open, setOpen] = useState(false);
-  const [, name, icon] = pages.find(([href]) => href === path) ?? pages[0];
+  const [, name, icon] = pages.find(([href]) => isHere(href, path)) ?? pages[0];
   return (
     <nav className="console-nav" aria-label={t.consolePages}>
       <button
@@ -48,10 +53,10 @@ function ConsoleNav() {
           <li key={href}>
             <Link
               href={href}
-              aria-current={href === path ? 'page' : undefined}
+              aria-current={isHere(href, path) ? 'page' : undefined}
               onClick={() => setOpen(false)}
             >
-              {href === path && <m.span layoutId="console-here" className="console-mark" />}
+              {isHere(href, path) && <m.span layoutId="console-here" className="console-mark" />}
               <Icon name={drawing} />
               <span>{t[label] as string}</span>
             </Link>
@@ -67,11 +72,14 @@ export function ConsoleFrame({
   title,
   note,
   denied = false,
+  bare = false,
   children,
 }: {
-  title: string;
+  title?: string;
   note?: ReactNode;
   denied?: boolean;
+  /** The content brings its own heading. */
+  bare?: boolean;
   children: ReactNode;
 }) {
   const t = useText();
@@ -113,9 +121,13 @@ export function ConsoleFrame({
         <>
           <ConsoleNav />
           <main id="main">
-            <Page title={title} note={note}>
-              {children}
-            </Page>
+            {bare ? (
+              children
+            ) : (
+              <Page title={title ?? t.operatorConsole} note={note}>
+                {children}
+              </Page>
+            )}
           </main>
         </>
       )}

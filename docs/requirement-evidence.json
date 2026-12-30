@@ -1379,7 +1379,10 @@
     "verification": "pending",
     "build": "0.1.0-launch",
     "tests": [
-      "guides.spec.ts"
+      "guides.spec.ts",
+      "learning-coverage.spec.ts",
+      "learning-every-screens.spec.ts",
+      "learning-real-screens.spec.ts"
     ],
     "evidence": [
       "RELEASE.md",
@@ -1389,7 +1392,7 @@
       "guides/staff.en.md"
     ],
     "blockers": [
-      "Guides, cost limits, the list of keys to hand over and the release list are written. Training, pilots, the owner's sign-off and an independent reviewer for every row are open."
+      "Guides, lessons inside the app for every role, cost limits, the list of keys to hand over and the release list are written. Training, pilots, the owner's sign-off and an independent reviewer for every row are open."
     ]
   },
   "B.001": {

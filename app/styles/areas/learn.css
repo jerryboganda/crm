@@ -1,0 +1,1245 @@
+/* Learn: the path of lessons, the player with its stage, the ring on a real page and the welcome. */
+.page-acts {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.page-acts:empty {
+  display: none;
+}
+.learn-menu {
+  display: grid;
+  gap: var(--s4);
+  max-height: min(28rem, 60dvh);
+  overflow-y: auto;
+}
+.learn-menu a {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s3);
+  min-height: 44px;
+  font-weight: 550;
+}
+.learn-menu .icon {
+  flex: none;
+  color: var(--good);
+}
+/* It ends the quiet line about new chats, so the head of the inbox keeps its room. */
+.inbox-now > .learn-this {
+  flex: none;
+  order: 5;
+  margin-inline-start: auto;
+}
+.inbox-now:has(> .learn-this) .duty {
+  flex: 1 1 0;
+  min-width: 60%;
+}
+.inbox-now > .learn-this > summary {
+  width: 44px;
+  padding: 0;
+  justify-content: center;
+}
+.inbox-now > .learn-this > summary > span {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+.learn-prompt {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+}
+
+/* The path. */
+.learn-name {
+  font-size: clamp(1.5rem, 1.1rem + 1.8vw, 2.25rem);
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+.learn-count {
+  color: var(--rail-muted);
+}
+.next-up.learn-next > .threadline {
+  max-width: none;
+}
+.learn-path {
+  margin-block-start: var(--s6);
+}
+.learn-path-head p {
+  margin-block-start: var(--s1);
+}
+.learn-list li {
+  position: relative;
+  border-block-end: 1px solid var(--hairline);
+}
+.learn-list li:last-child {
+  border-block-end: 0;
+}
+.learn-list li > a {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: var(--s3);
+  min-height: 4.5rem;
+  padding-block: var(--s3);
+  color: inherit;
+  text-decoration: none;
+}
+.learn-list li > a > .icon {
+  color: var(--muted);
+  transition: transform var(--move) var(--out);
+}
+.learn-list li > a:hover strong {
+  color: var(--brand);
+}
+.learn-node {
+  z-index: 1;
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid var(--edge);
+  border-radius: 50%;
+  background: var(--canvas);
+  font-weight: 600;
+}
+.is-next > a > .learn-node {
+  border-color: var(--brand);
+  color: var(--brand);
+}
+.is-done > a > .learn-node {
+  border-color: var(--good);
+  background: var(--good-wash);
+  color: var(--good);
+}
+.learn-words {
+  display: grid;
+  min-width: 0;
+}
+@media (max-width: 719px) {
+  .learn-list li > a {
+    grid-template-columns: 2.5rem minmax(0, 1fr) auto;
+  }
+  .learn-list li > a > :nth-child(3) {
+    grid-area: 2 / 2;
+  }
+  .learn-list li > a > .icon {
+    grid-area: 1 / 3 / 3;
+  }
+}
+
+.learn-stages {
+  display: grid;
+  grid-auto-columns: minmax(0, 1fr);
+  grid-auto-flow: column;
+  border-block-end: 1px solid var(--hairline);
+}
+.learn-stages > a {
+  display: grid;
+  align-content: center;
+  min-height: 60px;
+  padding: var(--s2) var(--s3);
+  border-block-end: 3px solid transparent;
+  color: var(--muted);
+  text-decoration: none;
+}
+.learn-stages > a:hover {
+  color: var(--ink);
+}
+.learn-stages > [aria-current] {
+  border-block-end-color: var(--brand);
+  color: var(--brand);
+}
+.learn-search {
+  max-width: 26rem;
+}
+.learn-chapter {
+  margin-block-start: var(--s5);
+}
+.learn-chapter > .learn-path-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 var(--s4);
+}
+.learn-foot {
+  max-width: 44rem;
+  margin-block-start: var(--s6);
+  padding-block-start: var(--s4);
+  border-block-start: 1px solid var(--hairline);
+}
+/* The whole line runs once when the last lesson is finished. */
+.learn-next .is-whole .threadline-reveal {
+  animation: draw 900ms var(--out) both;
+}
+.learn-team {
+  display: grid;
+  gap: var(--s4);
+}
+.learn-mate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(9rem, 14rem);
+  align-items: center;
+  gap: var(--s2) var(--s4);
+}
+.learn-mate-share {
+  display: grid;
+  gap: var(--s1);
+}
+.learn-done {
+  columns: 2 18rem;
+}
+.learn-done li {
+  display: flex;
+  gap: var(--s2);
+  padding-block: var(--s1);
+  break-inside: avoid;
+}
+.learn-done .icon {
+  flex: none;
+  color: var(--good);
+}
+.learn-recall .player-check {
+  min-height: 0;
+}
+@media (max-width: 719px) {
+  .learn-stages {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    grid-auto-flow: row;
+  }
+  .learn-mate {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+/* The player. */
+.player {
+  display: grid;
+  gap: var(--s5);
+}
+.player-path .threadline-reveal {
+  transition-duration: 700ms;
+}
+.player-path li[aria-current] {
+  color: var(--signal-text);
+}
+.player-part {
+  display: grid;
+  grid-template-columns: minmax(16rem, 22rem) minmax(0, 1fr);
+  gap: var(--s5) var(--s6);
+  align-items: start;
+}
+.lesson-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 var(--s2);
+  min-height: 44px;
+}
+.lesson-line > :first-child:not(:only-child) {
+  margin-inline-end: auto;
+}
+.player-words {
+  display: grid;
+  justify-items: start;
+  gap: var(--s3);
+  align-content: center;
+  min-height: 14rem;
+}
+.player-say {
+  max-width: 34ch;
+  font-size: 1.375rem;
+  line-height: 1.5;
+  text-wrap: pretty;
+}
+.player-tasks {
+  display: grid;
+  gap: var(--s3);
+}
+.player-tasks:focus-visible {
+  outline-offset: 6px;
+}
+.player-tasks li {
+  display: grid;
+  grid-template-columns: 1.75rem minmax(0, 1fr);
+  gap: var(--s3);
+  color: var(--muted);
+}
+.player-tasks li[aria-current] {
+  color: var(--ink);
+  font-size: 1.125rem;
+  font-weight: 600;
+}
+.player-mark {
+  display: grid;
+  place-items: center;
+  width: 1.75rem;
+  height: 1.75rem;
+  border: 2px solid var(--edge);
+  border-radius: 50%;
+}
+[aria-current] > .player-mark {
+  border-color: var(--brand);
+}
+.is-done > .player-mark {
+  border-color: var(--good);
+  background: var(--good-wash);
+  color: var(--good);
+}
+.player-mark path {
+  stroke-dasharray: 24;
+  animation: tick var(--move) var(--out) both;
+}
+.player-help {
+  min-height: 3em;
+  color: var(--signal-text);
+  font-weight: 550;
+}
+.player-bar > .primary:last-child,
+.player-bar > .quiet:last-child {
+  margin-inline-start: auto;
+}
+.player-check {
+  display: grid;
+  gap: var(--s4);
+  max-width: 44rem;
+  min-height: 18rem;
+  align-content: start;
+}
+.player-check h2 {
+  font-size: 1.375rem;
+}
+.player-answers {
+  display: grid;
+  gap: var(--s3);
+}
+.player-answers > button {
+  justify-content: flex-start;
+  min-height: 56px;
+  text-align: start;
+}
+.player-answers > .is-right {
+  border-color: var(--good);
+  background: var(--good-wash);
+  color: var(--good);
+}
+.player-answers > .is-other {
+  border-color: var(--signal-text);
+  background: var(--signal-wash);
+  color: var(--signal-text);
+}
+.player-end {
+  display: grid;
+  justify-items: start;
+  gap: var(--s3);
+  padding-block: var(--s5);
+}
+.player-end h2:focus {
+  outline: none;
+}
+.player-end .row {
+  margin-block-start: var(--s3);
+}
+@media (max-width: 999px) {
+  .player-part {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--s3);
+  }
+  .player-words {
+    min-height: 0;
+  }
+  .player-say {
+    max-width: 60ch;
+    min-height: 4.5em;
+    font-size: 1.125rem;
+  }
+  /* One thing to do at a time, right above the screen it is done on. */
+  .player-words > h2,
+  .player-tasks > li:not([aria-current]) {
+    display: none;
+  }
+  .player-words {
+    gap: var(--s1);
+  }
+  .player-help {
+    min-height: 1.5em;
+  }
+}
+
+/* The stage: a small screen on the dark ground. Every movement here is CSS, so Pause can stop it. */
+.lesson-stage {
+  position: relative;
+  container: stage / inline-size;
+  /* As high as fits between the head of the lesson and its buttons. */
+  height: clamp(23.5rem, 100dvh - 26rem, 33rem);
+  overflow: clip;
+  border: var(--s3) solid var(--rail);
+  border-radius: var(--r-sheet);
+  outline: 1px solid var(--hairline);
+  background: var(--canvas);
+}
+.stage-world {
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  transform-origin: 0 0;
+  transition: transform 900ms var(--out);
+}
+/* Physical sides, because the places are measured from the left edge in both directions of writing. */
+.stage-ring,
+.stage-hand {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+}
+.stage-ring {
+  z-index: 3;
+  border: 3px solid var(--focus);
+  border-radius: 14px;
+}
+.stage-ring.is-pulsing {
+  animation: ring 800ms var(--out) both;
+}
+@keyframes ring {
+  from {
+    opacity: 0;
+    scale: 1.14;
+  }
+  50% {
+    opacity: 1;
+    scale: 0.98;
+  }
+}
+.stage-hand {
+  z-index: 4;
+  opacity: 0;
+  transform: translate(100cqi, 34rem);
+  transition:
+    transform 800ms var(--out),
+    opacity var(--move);
+}
+.stage-hand.is-shown {
+  opacity: 1;
+}
+.stage-hand > svg {
+  display: block;
+  fill: var(--signal);
+  stroke: #1c1438;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+  transform-origin: 20% 15%;
+  transition: transform var(--quick);
+}
+.stage-hand.is-down > svg {
+  transform: scale(0.82);
+}
+.lesson-stage .is-pressed {
+  transform: scale(0.95);
+}
+.arrives {
+  animation: settle 420ms var(--out) both;
+}
+@keyframes settle {
+  from {
+    opacity: 0;
+    transform: translateY(10px);
+  }
+}
+/* A reply leaves the box below and lands in the chat. */
+.flies {
+  animation: fly 620ms var(--out) both;
+}
+@keyframes fly {
+  from {
+    opacity: 0.4;
+    transform: translateY(9rem) scale(0.94);
+  }
+}
+.stage-word {
+  animation: appear 120ms both;
+}
+.lesson-stage .delivery-line::after {
+  transition: transform 700ms var(--out) 500ms;
+}
+
+/* Today in the stage. */
+.stage-today {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  height: 100%;
+  padding: var(--s3);
+  overflow: clip;
+}
+.stage-today > .next-up {
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+}
+.stage-today h3 {
+  font-size: 1rem;
+}
+.stage-today .next-head h3 {
+  color: var(--rail-muted);
+}
+.stage-today .person strong {
+  font-size: 1.375rem;
+}
+.stage-today .said {
+  font-size: 1rem;
+}
+.stage-today > .panel {
+  padding: var(--s2) var(--s4);
+}
+/* Whoever works in it can reach what a low window cuts off. */
+.is-live :is(.stage-today, .stage-side, .stage-list) {
+  overflow-y: auto;
+}
+.stage-row {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--s3);
+  width: 100%;
+  padding-inline: 0;
+}
+
+/* The inbox in the stage. */
+.stage-inbox {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  height: 100%;
+}
+.stage-inbox.has-list {
+  grid-template-columns: minmax(12rem, 16rem) minmax(0, 1fr);
+}
+.stage-inbox.has-side {
+  grid-template-columns: minmax(0, 1fr) minmax(13rem, 17rem);
+}
+.stage-list {
+  display: grid;
+  align-content: start;
+  padding: var(--s2);
+  border-inline-end: 1px solid var(--hairline);
+}
+.stage-list > .thread-row {
+  justify-content: stretch;
+  justify-items: stretch;
+  width: 100%;
+  font-weight: 400;
+  text-align: start;
+}
+.stage-list > .is-open {
+  background: var(--brand-wash);
+}
+.stage-chat {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  background: var(--surface);
+}
+.stage-chat.stage-empty {
+  align-items: center;
+  justify-content: center;
+  color: var(--muted);
+}
+.stage-chat-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s1) var(--s3);
+  padding: var(--s2) var(--s4);
+  border-block-end: 1px solid var(--hairline);
+}
+.stage-chat-head > :nth-child(3) {
+  margin-inline-start: auto;
+}
+.stage-lines {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  gap: var(--s3);
+  min-height: 0;
+  padding: var(--s3) var(--s4);
+  overflow: clip;
+}
+.stage-lines .message {
+  padding: var(--s2) var(--s3);
+}
+.stage-composer {
+  display: grid;
+  gap: var(--s2);
+  padding: var(--s3) var(--s4);
+  border-block-start: 1px solid var(--hairline);
+  transition: background-color var(--move);
+}
+.stage-composer.is-note {
+  background: var(--signal-wash);
+}
+.stage-note-line {
+  color: var(--signal-text);
+}
+.stage-box,
+.stage-composer > textarea {
+  min-height: 3.5rem;
+  padding: 0.375rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  resize: none;
+}
+.stage-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--s2);
+}
+.stage-foot > :last-child {
+  margin-inline-start: auto;
+}
+.stage-switch {
+  color: var(--ink);
+}
+.stage-knob {
+  position: relative;
+  width: 42px;
+  height: 26px;
+  border: 1.5px solid var(--edge);
+  border-radius: 13px;
+  background: var(--sunken);
+  transition: background-color var(--move);
+}
+.stage-knob::after {
+  content: '';
+  position: absolute;
+  inset-block-start: 3px;
+  inset-inline-start: 3px;
+  width: 17px;
+  height: 17px;
+  border-radius: 50%;
+  background: var(--edge);
+  transition: transform var(--move) var(--spring);
+}
+.stage-knob.is-on {
+  border-color: var(--brand);
+  background: var(--brand);
+}
+.stage-knob.is-on::after {
+  background: var(--on-brand);
+  transform: translateX(16px);
+}
+[dir='rtl'] .stage-knob.is-on::after {
+  transform: translateX(-16px);
+}
+.stage-side {
+  display: grid;
+  align-content: start;
+  gap: var(--s2);
+  min-width: 0;
+  padding: var(--s3);
+  border-inline-start: 1px solid var(--hairline);
+  background: var(--canvas);
+}
+.stage-side > .deal {
+  padding: var(--s3);
+}
+.stage-side .threadline li {
+  font-size: 0.75rem;
+}
+.stage-side button {
+  width: 100%;
+}
+.stage-form {
+  display: grid;
+  gap: var(--s1);
+}
+.stage-form > button {
+  margin-block-start: var(--s2);
+}
+.stage-field {
+  padding: 0.25rem 0.75rem;
+  border: 1px solid var(--edge);
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+.stage-narrow {
+  display: none;
+}
+/* A phone shows one of them at a time, as the inbox itself does. */
+@container stage (max-width: 559px) {
+  .stage-inbox:is(.has-list, .has-side) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage-inbox.shows-list > :not(.stage-list),
+  .stage-inbox.shows-chat > :not(.stage-chat),
+  .stage-inbox.shows-side > :not(.stage-side) {
+    display: none;
+  }
+  .stage-narrow {
+    display: inline-flex;
+  }
+  .stage-today,
+  .stage-lines,
+  .stage-composer,
+  .stage-chat-head {
+    padding-inline: var(--s3);
+  }
+  .stage-foot {
+    gap: var(--s1);
+  }
+  .stage-foot > button,
+  .stage-chat-head > button {
+    padding-inline: var(--s2);
+  }
+  .stage-chat-head > :nth-child(3) {
+    margin-inline: 0 auto;
+  }
+}
+/* Any other page in the stage: a slim menu, then the page as it is read from its top. */
+.stage-page {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  height: 100%;
+}
+.stage-rail {
+  display: grid;
+  align-content: start;
+  gap: var(--s1);
+  padding: var(--s2);
+  background: var(--rail);
+  color: var(--rail-muted);
+}
+.stage-rail > span {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: var(--r-control);
+}
+.stage-rail > .is-here {
+  background: var(--rail-raised);
+  color: var(--on-rail);
+}
+/* Both are placed, because parts are measured from the nearest placed box around them. */
+.stage-scroll,
+.stage-body {
+  position: relative;
+}
+.stage-scroll {
+  min-height: 0;
+  overflow: clip;
+}
+.stage-page > :only-child {
+  grid-column: 1 / -1;
+}
+.is-live .stage-scroll {
+  overflow-y: auto;
+}
+.stage-body {
+  display: grid;
+  align-content: start;
+  gap: var(--s3);
+  padding: var(--s4);
+  transition: transform 800ms var(--out);
+}
+.stage-title {
+  font-size: 1.375rem;
+}
+.stage-body h4 {
+  font-size: 1rem;
+}
+.stage-page.is-customer,
+.stage-page.is-phone {
+  grid-template-columns: minmax(0, 26rem);
+  justify-content: center;
+  background: var(--sunken);
+}
+:is(.is-customer, .is-phone) > .stage-scroll {
+  background: var(--canvas);
+}
+.stage-card {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s3) var(--s4);
+}
+.stage-card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s1) var(--s3);
+}
+.stage-sides {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(15rem, 100%), 1fr));
+  align-items: start;
+  gap: var(--s3);
+}
+.stage-stack {
+  display: grid;
+  gap: var(--s3);
+  min-width: 0;
+}
+.stage-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.stage-page button {
+  justify-self: start;
+}
+.stage-label {
+  display: grid;
+  gap: var(--s1);
+}
+.stage-label > :is(input, textarea) {
+  width: 100%;
+}
+.stage-label > .stage-field {
+  min-height: 2.5rem;
+  padding-block: 0.375rem;
+  overflow-wrap: anywhere;
+}
+.stage-label > .is-tall {
+  min-height: 4.5rem;
+}
+.stage-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--s2);
+}
+.stage-option.is-chosen {
+  border-color: var(--brand);
+  background: var(--brand-wash);
+  color: var(--brand);
+}
+.stage-page .stage-switch {
+  justify-content: flex-start;
+  gap: var(--s3);
+  padding-inline: 0;
+  text-align: start;
+}
+.stage-switch > .stage-knob {
+  flex: none;
+}
+.stage-words {
+  display: grid;
+  min-width: 0;
+  text-align: start;
+}
+.stage-row {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  width: 100%;
+  min-height: 3rem;
+  padding: var(--s2) 0;
+  border: 0;
+  border-block-end: 1px solid var(--hairline);
+  border-radius: 0;
+  background: none;
+  color: inherit;
+  font-weight: 400;
+}
+.stage-row:last-child {
+  border-block-end: 0;
+}
+.stage-row > .stage-words {
+  flex: 1;
+}
+.stage-row-end {
+  display: grid;
+  justify-items: end;
+  gap: var(--s1);
+}
+.stage-figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(8.5rem, 100%), 1fr));
+  gap: var(--s2);
+}
+.stage-page .stage-tile {
+  display: grid;
+  justify-items: start;
+  gap: 0;
+  width: 100%;
+  padding: var(--s2) var(--s3);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-control);
+  background: var(--surface);
+  text-align: start;
+}
+.stage-figure {
+  font-size: 1.375rem;
+  animation: settle 420ms var(--out) both;
+}
+.stage-bars {
+  display: grid;
+  gap: var(--s2);
+}
+.stage-bars > * {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: var(--s1) var(--s3);
+  width: 100%;
+  padding-inline: 0;
+  color: inherit;
+  font-weight: 400;
+  text-align: start;
+}
+.stage-bar {
+  grid-column: 1 / -1;
+  height: 10px;
+  border-radius: 5px;
+  background: var(--sunken);
+}
+.stage-bar > i {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  background: var(--brand);
+  transform-origin: left;
+  animation: grow 700ms var(--out) both;
+}
+[dir='rtl'] .stage-bar > i {
+  transform-origin: right;
+}
+@keyframes grow {
+  from {
+    transform: scaleX(0);
+  }
+}
+.stage-board {
+  display: grid;
+  grid-auto-columns: minmax(9rem, 1fr);
+  grid-auto-flow: column;
+  gap: var(--s2);
+  overflow-x: auto;
+}
+.stage-board > div {
+  display: grid;
+  align-content: start;
+  gap: var(--s2);
+  min-height: 8rem;
+  padding: var(--s2);
+  border-radius: var(--r-control);
+  background: var(--sunken);
+}
+/* Side by side, some columns would lie outside a narrow picture. */
+@container stage (max-width: 449px) {
+  .stage-board {
+    grid-auto-columns: auto;
+    grid-auto-flow: row;
+  }
+  .stage-board > div {
+    min-height: 0;
+  }
+}
+.stage-board .stage-row {
+  flex-wrap: wrap;
+  padding: var(--s2);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+.stage-veil {
+  position: sticky;
+  inset-block-end: var(--s3);
+  z-index: 2;
+}
+.stage-ask {
+  display: grid;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 1px solid var(--edge);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--lift);
+}
+.stage-drop {
+  display: flex;
+  align-items: center;
+  gap: var(--s3);
+  padding: var(--s4);
+  border: 2px dashed var(--edge);
+  border-radius: var(--r-panel);
+  color: var(--muted);
+}
+.stage-page .message {
+  padding: var(--s2) var(--s3);
+}
+@container stage (max-width: 559px) {
+  .stage-page.is-app,
+  .stage-page.is-console {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .stage-rail {
+    display: none;
+  }
+  .stage-body {
+    padding: var(--s3);
+  }
+}
+/* A low window keeps its room for the lesson. */
+@media (max-width: 719px), (max-height: 799px) {
+  .content:has(.player) .page-head p {
+    display: none;
+  }
+  .player {
+    gap: var(--s3);
+  }
+  .player-part {
+    row-gap: var(--s2);
+  }
+}
+@media (max-width: 719px) {
+  .lesson-stage {
+    height: 23.5rem;
+    border-width: var(--s2);
+  }
+}
+
+/* The ring on a real page. It never takes a press away from the page. */
+.spotlight-ring {
+  position: fixed;
+  top: 0;
+  left: 0;
+  z-index: 22;
+  border: 3px solid var(--signal);
+  border-radius: 14px;
+  box-shadow: 0 0 0 200vmax rgb(9 6 22 / 0.42);
+  pointer-events: none;
+  transition: opacity var(--move);
+}
+.spotlight {
+  position: fixed;
+  inset-block-end: var(--s5);
+  inset-inline: var(--s4);
+  z-index: 23;
+  display: grid;
+  gap: var(--s2);
+  width: min(22rem, calc(100vw - 28px));
+  margin-inline: auto;
+  padding: var(--s4);
+  border: 1px solid var(--hairline);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  box-shadow: var(--lift);
+  animation: appear var(--move) var(--out);
+}
+.spotlight.is-found {
+  margin: 0;
+}
+.spotlight .row {
+  justify-content: space-between;
+}
+@media (max-width: 719px) {
+  .spotlight:not(.is-found) {
+    inset-block-end: calc(4.5rem + env(safe-area-inset-bottom));
+  }
+}
+
+/* The welcome. */
+.welcome[open] {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.welcome {
+  width: 100vw;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: var(--canvas);
+  color: var(--ink);
+  animation: appear var(--move);
+}
+.welcome-head,
+.welcome-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--s4);
+  padding: var(--s3) max(var(--s4), (100vw - 68rem) / 2);
+}
+.welcome-head > .threadline {
+  flex: 0 1 20rem;
+}
+.welcome-foot {
+  border-block-start: 1px solid var(--hairline);
+}
+.welcome-foot > :last-child {
+  margin-inline-start: auto;
+}
+.welcome-body {
+  display: grid;
+  align-content: safe center;
+  gap: var(--s5);
+  padding: var(--s4) max(var(--s4), (100vw - 68rem) / 2);
+  overflow-y: auto;
+  animation: settle 480ms var(--out) both;
+}
+.welcome-body > h2 {
+  font-size: var(--display);
+  font-weight: 620;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+.welcome-body > h2:focus {
+  outline: none;
+}
+.welcome-body .player-words > h2 {
+  display: none;
+}
+.welcome-lead {
+  max-width: 52ch;
+  font-size: 1.25rem;
+}
+.welcome-line {
+  --line: var(--signal);
+  margin-block: var(--s5);
+  padding: var(--s6) var(--s5);
+  border-radius: var(--r-sheet);
+  background: var(--rail);
+}
+.welcome-line svg:not(.icon) {
+  inset: 3.6rem var(--s6) auto;
+  position: absolute;
+  width: calc(100% - 2 * var(--s6));
+}
+.welcome-line .threadline-base {
+  stroke: var(--rail-raised);
+}
+.welcome-line .threadline-reveal {
+  animation: draw 900ms var(--out) both;
+}
+.welcome-line ol {
+  position: relative;
+  z-index: 1;
+}
+.threadline.welcome-line li {
+  display: grid;
+  justify-items: center;
+  gap: var(--s2);
+  color: var(--rail-muted);
+  font-size: 1rem;
+  text-align: center;
+  animation: settle 420ms var(--out) both;
+}
+.threadline.welcome-line li:nth-child(2) {
+  animation-delay: 160ms;
+}
+.threadline.welcome-line li:nth-child(3) {
+  animation-delay: 320ms;
+}
+.threadline.welcome-line li:nth-child(4) {
+  animation-delay: 480ms;
+}
+.welcome-node {
+  display: grid;
+  place-items: center;
+  width: 4rem;
+  height: 4rem;
+  border: 2px solid var(--rail-raised);
+  border-radius: 50%;
+  background: var(--rail);
+}
+.threadline.welcome-line .is-mine {
+  color: var(--on-rail);
+  font-weight: 600;
+}
+.is-mine > .welcome-node {
+  border-color: var(--signal);
+  background: var(--signal);
+  color: var(--on-signal);
+}
+.welcome-role {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(20rem, 100%), 1fr));
+  gap: var(--s5) var(--s6);
+}
+.welcome-role ul {
+  display: grid;
+  gap: var(--s3);
+  margin-block-start: var(--s3);
+}
+.welcome-role li {
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: start;
+}
+.welcome-role .icon {
+  margin-block-start: 0.15em;
+  color: var(--muted);
+}
+.welcome-role .icon-check {
+  color: var(--good);
+}
+.welcome-comfort {
+  display: grid;
+  gap: var(--s5);
+  max-width: 34rem;
+}
+.welcome-comfort section {
+  display: grid;
+  justify-items: start;
+  gap: var(--s2);
+}
+.welcome-lessons {
+  display: grid;
+  gap: var(--s4);
+}
+.welcome-lessons li {
+  display: grid;
+  grid-template-columns: 2.5rem minmax(0, 1fr);
+  gap: var(--s3);
+  align-items: center;
+}
+@media (max-width: 719px) {
+  .welcome-line {
+    padding-inline: var(--s3);
+  }
+  .welcome-line svg:not(.icon) {
+    inset: 2.1rem var(--s5) auto;
+    width: calc(100% - 2 * var(--s5));
+  }
+  .welcome-node {
+    width: 3rem;
+    height: 3rem;
+  }
+  .threadline.welcome-line li {
+    font-size: var(--label);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .stage-world,
+  .lesson-stage :is(.arrives, .flies, .stage-word, .stage-ring, .stage-body, .stage-figure, .stage-bar > i),
+  .learn-next .is-whole .threadline-reveal,
+  .welcome-body,
+  .welcome-line .threadline-reveal,
+  .threadline.welcome-line li,
+  .player-path .threadline-reveal,
+  .player-mark path {
+    transition: none;
+    animation: none;
+  }
+}
+@media print {
+  .learn-this,
+  .spotlight,
+  .spotlight-ring {
+    display: none;
+  }
+}
