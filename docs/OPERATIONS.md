@@ -39,7 +39,7 @@ Only `app` and `chat` join the network of the reverse proxy. No container opens 
 
 6. Point the proxy at `crm-app:3000` for the app and `crm-chat:3000` for the message server. Turn off response buffering for `/api/live`.
 7. Open `/api/health` and `/api/health/work`. Both must answer 200. The first also names the commit that is running, as `revision`. The second one reports `backup` until the first backup outside the server succeeds.
-8. Make a link for yourself, open it, create your account. Then make it an operator. An operator is asked to set up an authenticator before anything opens.
+8. Make a link for yourself, open it, create your account. Then make it an operator. An operator is asked to set up an authenticator before anything opens. Keep the recovery codes in a password manager.
 
    ```bash
    ./do.sh production exec keeper node scripts/operator.mjs invite operator@example.com
@@ -105,7 +105,7 @@ Reminders and the seven days after the end run by themselves. Automatic work the
 
 ## Backups
 
-**This installation keeps no backups** (decision DEC-015, 30 December 2026). The deployment sets `CRM_BACKUPS=off`: nothing is copied, nothing can be restored, and the keeper only watches the service. `CRM_BACKUPS=on` in `env/compose.env` brings back what this section describes. With backups off, `docker compose exec keeper node scripts/keeper.mjs erase --every-copy` removes the copies made before.
+**This installation keeps no backups** (decision DEC-017, 30 December 2026). The deployment sets `CRM_BACKUPS=off`: nothing is copied, nothing can be restored, and the keeper only watches the service. `CRM_BACKUPS=on` in `env/compose.env` brings back what this section describes. With backups off, `docker compose exec keeper node scripts/keeper.mjs erase --every-copy` removes the copies made before.
 
 The keeper works every night at `CRM_BACKUP_HOUR`, in UTC. It writes both databases and both file stores to `CRM_BACKUP_REMOTE`, encrypted before they leave, and reads each dump back to compare it.
 
@@ -140,6 +140,32 @@ It looks every five minutes and writes when two looks in a row find the same pro
 | The public address does not open | The proxy, the certificate and DNS, in that order |
 
 The same list stands in the service console with who was told. Businesses do not hear about the server.
+
+## Going back to a chosen minute
+
+Both databases write their change log to their own volume at least every minute, and `pitr` and `chat-pitr` keep a base copy from each of the last three days. So a mistake or a bad release can be undone to any minute of those days. **This lives on the same server.** If the server is lost, only the nightly backup in an outside place brings anything back. Uploaded files are not covered: they come back from the nightly backup.
+
+Look first, beside the live database (the time is in UTC):
+
+```sh
+./do.sh production exec -u postgres pitr sh /pitr.sh list
+./do.sh production exec -u postgres pitr sh /pitr.sh restore '2026-01-31 14:05:00' /wal/look
+./do.sh production exec -u postgres pitr pg_ctl -D /wal/look -o '-p 5433 -k /tmp' start
+./do.sh production exec -u postgres pitr psql -h /tmp -p 5433 -U crm_owner crm
+./do.sh production exec -u postgres pitr sh -c 'pg_ctl -D /wal/look stop && rm -rf /wal/look'
+```
+
+To put the whole database back, stop everything that writes, replace, and start again. The files that were live are moved aside, not deleted.
+
+```sh
+./do.sh production stop app worker chat chat-jobs keeper pitr db
+./do.sh production run --rm --no-deps --volume conversation-sales_db:/var/lib/postgresql pitr replace '2026-01-31 14:05:00' /var/lib/postgresql/18/docker
+./do.sh production up -d --wait db
+./do.sh production run --rm keeper node scripts/restore.mjs server
+./do.sh production up -d --wait
+```
+
+The message server's database is restored the same way with `chat-pitr`, the volume `conversation-sales_chat-db:/var/lib/postgresql/data` and the folder `/var/lib/postgresql/data`.
 
 ## Getting back what was lost
 

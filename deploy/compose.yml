@@ -29,16 +29,36 @@ services:
       - -ceffective_cache_size=512MB
       - -cmax_connections=80
       - -cmax_wal_size=512MB
+      - -carchive_mode=on
+      - -carchive_timeout=60
+      # A new log file starts as zeros, so a mostly empty minute packs to almost nothing.
+      - -cwal_recycle=off
+      - '-carchive_command=if test -f /wal/log/%f.gz; then gzip -dc /wal/log/%f.gz | cmp -s - %p; else gzip -1 -c %p > /wal/log/%f.tmp && mv /wal/log/%f.tmp /wal/log/%f.gz; fi'
     cpus: 1
     mem_limit: 1g
     memswap_limit: 1g
     shm_size: 128m
     networks: [data]
-    volumes: [db:/var/lib/postgresql]
+    volumes: [db:/var/lib/postgresql, wal:/wal, db-sock:/var/run/postgresql]
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -q -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
       interval: 10s
       start_period: 30s
+
+  # Point-in-time recovery: keeps the base copies that the change log of the database is replayed onto.
+  pitr:
+    <<: *limits
+    image: postgres:18.7@sha256:5bf055c7e002b432aea71501b03b09c53097f68e4456a87529efb48637fae579
+    env_file: env/db.env
+    entrypoint: [sh, /pitr.sh]
+    command: [run]
+    cpus: 0.25
+    mem_limit: 256m
+    memswap_limit: 256m
+    network_mode: none
+    volumes: [wal:/wal, db-sock:/var/run/postgresql, './pitr.sh:/pitr.sh:ro']
+    depends_on:
+      db: { condition: service_healthy }
 
   files:
     <<: *limits
@@ -121,7 +141,7 @@ services:
     image: conversation-sales-keeper:${CRM_VERSION:?}
     env_file: [env/app.env, env/owner.env, env/keeper.env]
     # The owner keeps no backups (30 December 2026). CRM_BACKUPS=on in env/compose.env brings them back.
-    environment: { CRM_BACKUPS: '${CRM_BACKUPS:-off}' }
+    environment: { CRM_BACKUPS: '${CRM_BACKUPS:-off}', CRM_WAL_DIRS: '/wal,/chat-wal' }
     cpus: 0.5
     mem_limit: 384m
     memswap_limit: 384m
@@ -130,6 +150,8 @@ services:
       - work:/work
       - backups:/backups
       - chat-files:/chat-files:ro
+      - wal:/wal:ro
+      - chat-wal:/chat-wal:ro
     depends_on:
       prepare: { condition: service_completed_successfully }
 
@@ -137,16 +159,38 @@ services:
     <<: *limits
     image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
     env_file: env/chat-db.env
-    command: [postgres, -cshared_buffers=128MB, -cmax_connections=40]
+    command:
+      - postgres
+      - -cshared_buffers=128MB
+      - -cmax_connections=40
+      - -carchive_mode=on
+      - -carchive_timeout=60
+      # A new log file starts as zeros, so a mostly empty minute packs to almost nothing.
+      - -cwal_recycle=off
+      - '-carchive_command=if test -f /wal/log/%f.gz; then gzip -dc /wal/log/%f.gz | cmp -s - %p; else gzip -1 -c %p > /wal/log/%f.tmp && mv /wal/log/%f.tmp /wal/log/%f.gz; fi'
     cpus: 0.75
     mem_limit: 512m
     memswap_limit: 512m
     networks: [chat]
-    volumes: [chat-db:/var/lib/postgresql/data]
+    volumes: [chat-db:/var/lib/postgresql/data, chat-wal:/wal, chat-db-sock:/var/run/postgresql]
     healthcheck:
       test: [CMD-SHELL, 'pg_isready -q -U postgres -d chatwoot']
       interval: 10s
       start_period: 30s
+
+  chat-pitr:
+    <<: *limits
+    image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+    env_file: env/chat-db.env
+    entrypoint: [sh, /pitr.sh]
+    command: [run]
+    cpus: 0.25
+    mem_limit: 256m
+    memswap_limit: 256m
+    network_mode: none
+    volumes: [chat-wal:/wal, chat-db-sock:/var/run/postgresql, './pitr.sh:/pitr.sh:ro']
+    depends_on:
+      chat-db: { condition: service_healthy }
 
   chat-redis:
     <<: *limits
@@ -215,3 +259,7 @@ volumes:
   chat-db:
   chat-redis:
   chat-files:
+  wal:
+  chat-wal:
+  db-sock:
+  chat-db-sock:

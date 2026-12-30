@@ -677,3 +677,31 @@
 .example .message.outgoing {
   justify-self: end;
 }
+
+/* A value to copy or compare breaks anywhere and never widens the page. */
+.id-value {
+  overflow-wrap: anywhere;
+}
+
+/* A reply or a policy keeps its own lines. */
+.starter-body {
+  white-space: pre-line;
+}
+
+/* A record of words reads from the start of its line and wraps. Only its date stays in one piece. */
+.numbers.is-record :is(th, td, thead th:not(:first-child)) {
+  text-align: start;
+  vertical-align: top;
+  white-space: normal;
+}
+.numbers.is-record tbody th {
+  white-space: nowrap;
+}
+
+/* On paper the handover receipt stands alone: whatever neither holds it nor is part of it is left out. */
+@media print {
+  .console:has(.receipt) :not(:has(.receipt), .receipt, .receipt *),
+  .receipt .no-print {
+    display: none !important;
+  }
+}

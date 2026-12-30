@@ -80,7 +80,12 @@ export function approvedAnswers(actor: string, workspace: string, action?: z.inf
 }
 export type AnswerList = Awaited<ReturnType<typeof approvedAnswers>>;
 
-async function act(tx: Transaction, workspace: string, actor: string, action: z.infer<typeof answerAction>) {
+export async function act(
+  tx: Transaction,
+  workspace: string,
+  actor: string,
+  action: z.infer<typeof answerAction>,
+) {
   await takeTurn(tx, workspace);
   if (action.action === 'retire') {
     await retire(tx, 'approved_answers', action.answer);

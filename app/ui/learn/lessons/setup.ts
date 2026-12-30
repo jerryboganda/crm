@@ -3220,4 +3220,94 @@ export const content = {
       ],
     },
   },
+  starter: {
+    pages: {
+      home: {
+        title: 'plStarter',
+        nav: 'copy',
+        blocks: [
+          { text: 'plStarterHelp', quiet: true },
+          {
+            card: w('Setup for training centres', 'إعداد لمراكز التدريب'),
+            parts: [
+              {
+                rows: [
+                  { title: 'plPart_stages', note: w('8 items', '8 عناصر') },
+                  { title: 'plPart_replies', note: w('5 items', '5 عناصر') },
+                ],
+                at: 'what',
+                unless: 'added',
+              },
+              { toggle: 'plPart_replies', on: 'replies', at: 'replies', unless: 'added' },
+              { button: 'plStarterTake', main: true, at: 'take', unless: 'added' },
+              { button: 'plStarterDismiss', at: 'dismiss', unless: 'added' },
+              { state: ['good', w('Added to the business', 'أضيف إلى النشاط')], when: 'added', at: 'done' },
+            ],
+          },
+        ],
+      },
+    },
+    start: { page: 'home', replies: true },
+    scenes: [
+      {
+        say: w(
+          'The service may offer ready-made stages, replies or reminders. Nothing is added until you say so.',
+          'قد تعرض عليك الخدمة مراحل وردودًا وتذكيرات جاهزة. لا يضاف شيء حتى تأمر.',
+        ),
+        look: 'what',
+      },
+      {
+        say: w(
+          'Choose the parts you want. Leave out the replies if you write your own.',
+          'اختر الأجزاء التي تريدها. استبعد الردود إن كنت تكتب ردودك.',
+        ),
+        look: 'replies',
+        press: 'replies',
+        then: { replies: false },
+      },
+      {
+        say: w(
+          'Add them. What you already have stays, and reminders arrive switched off.',
+          'أضفها. يبقى ما لديك كما هو، وتصل التذكيرات متوقفة.',
+        ),
+        look: 'take',
+        press: 'take',
+        then: { added: true },
+      },
+      {
+        say: w(
+          'Check prices, policies and links in them before you turn on automatic replies.',
+          'راجع الأسعار والسياسات والروابط فيها قبل تشغيل الردود التلقائية.',
+        ),
+        look: 'done',
+      },
+    ],
+    practice: {
+      start: { page: 'home', replies: true },
+      tasks: [
+        {
+          ask: w('Leave the replies out.', 'استبعد الردود.'),
+          press: 'replies',
+          hint: w('Switch off “{plPart_replies}”.', 'أوقف «{plPart_replies}».'),
+          then: { replies: false },
+        },
+        {
+          ask: w('Add the rest.', 'أضف الباقي.'),
+          press: 'take',
+          hint: w('Press “{plStarterTake}”.', 'اضغط «{plStarterTake}».'),
+          then: { added: true },
+        },
+      ],
+    },
+    real: {
+      href: '/settings/starter',
+      stops: [
+        {
+          at: '{plStarter}',
+          say: w('Offers from the service appear on this page.', 'تظهر عروض الخدمة في هذه الصفحة.'),
+          wait: w('Wait until the page has loaded.', 'انتظر حتى تكتمل الصفحة.'),
+        },
+      ],
+    },
+  },
 } satisfies Lessons;

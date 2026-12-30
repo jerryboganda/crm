@@ -128,6 +128,7 @@ export const exported = [
   'use_days',
   'subscription_terms',
   'retention_rules',
+  'template_offers',
   'tenant_audit',
   'record_views',
 ] as const;

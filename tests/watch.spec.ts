@@ -83,7 +83,7 @@ test('S2.09 · every problem has its own words in both languages', async () => {
   expect(well.text).toContain('Working again: the worker, the message server.');
 });
 
-test('DEC-015 · with no backups kept, the public pages promise none and ask for no number of days', () => {
+test('DEC-017 · with no backups kept, the public pages promise none and ask for no number of days', () => {
   const none = { ...blankPages, backupDays: 0 };
   for (const kind of ['privacy', 'terms', 'deletion'] as const) {
     expect(JSON.stringify(legalText(kind, 'en', none))).not.toMatch(/backup/i);

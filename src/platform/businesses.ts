@@ -110,7 +110,7 @@ export async function readBusinesses(operator: string, find = '') {
 }
 export type BusinessesView = Awaited<ReturnType<typeof readBusinesses>>;
 
-async function setLimits(tx: Transaction, workspace: string, operator: string, wanted: Limits) {
+export async function setLimits(tx: Transaction, workspace: string, operator: string, wanted: Limits) {
   await lockCapacity(tx, workspace);
   if (wanted.seats !== null && (await seatsTaken(tx, workspace)) > wanted.seats)
     throw new ClientError(409, 'seatsInUse');
@@ -130,18 +130,28 @@ async function setLimits(tx: Transaction, workspace: string, operator: string, w
   });
 }
 
+/** The company itself, once for one id. Whether this call made it is what comes back. */
+export async function insertBusiness(
+  tx: Transaction,
+  operator: string,
+  company: { id: string; name: string; locale: 'en' | 'ar'; currency: string; timeZone: string },
+) {
+  const { rows } = await tx.query(
+    `insert into workspaces (id,name,locale,currency,time_zone,completion_stage) values ($1,$2,$3,$4,$5,'Fulfilled')
+     on conflict (id) do nothing returning id`,
+    [company.id, company.name, company.locale, company.currency, company.timeZone],
+  );
+  if (!rows.length) return false;
+  await audit(tx, company.id, operator, 'operator.business_created', company.id);
+  if (chatwootPlatform()) await enqueue(tx, company.id, 'chatwoot.provision', company.id);
+  return true;
+}
+
 async function create(operator: string, action: Extract<BusinessAction, { action: 'create' }>) {
   const { request: id, name, admin, locale, currency, seats, channels, numbers } = action;
   return scoped(operator, id, async (tx) => {
     await onlyOperators(tx);
-    const { rows } = await tx.query(
-      `insert into workspaces (id,name,locale,currency,time_zone,completion_stage) values ($1,$2,$3,$4,$5,'Fulfilled')
-       on conflict (id) do nothing returning id`,
-      [id, name, locale, currency, action.timeZone],
-    );
-    if (rows.length) {
-      await audit(tx, id, operator, 'operator.business_created', id);
-      if (chatwootPlatform()) await enqueue(tx, id, 'chatwoot.provision', id);
+    if (await insertBusiness(tx, operator, { id, name, locale, currency, timeZone: action.timeZone })) {
       if ([seats, channels, numbers].some((one) => one !== null))
         await setLimits(tx, id, operator, { seats, channels, numbers });
       if (action.agreement) await agree(tx, id, operator, action.agreement);
@@ -193,45 +203,54 @@ const askAgain = (tx: Transaction) =>
      where approved_at is not null and started_at is null and stopped_at is null and coalesce(due_at,approved_at)<=now()`,
   );
 
+/** One change to one business, in the transaction of whoever asks, so that a caller can note it in the same step. */
+export async function applyBusiness(
+  tx: Transaction,
+  operator: string,
+  action: Exclude<BusinessAction, { action: 'create' }>,
+) {
+  const { workspace } = action;
+  const { rows: found } = await tx.query('select 1 from workspaces where id=$1', [workspace]);
+  if (!found.length) throw new ClientError(404, 'missing');
+  switch (action.action) {
+    case 'admin-link':
+      return adminLink(tx, workspace, operator, action.admin);
+    case 'limits':
+      await setLimits(tx, workspace, operator, action);
+      return { id: workspace };
+    case 'suspend': {
+      const { rows } = await tx.query<{ id: string }>(
+        `insert into workspace_suspensions (workspace_id,reason,suspended_by) values ($1,$2,$3)
+         on conflict (workspace_id) where restored_at is null do nothing returning id`,
+        [workspace, action.reason, operator],
+      );
+      if (!rows.length) throw new ClientError(409, 'alreadySuspended');
+      await audit(tx, workspace, operator, 'operator.suspended', rows[0].id, { reason: action.reason });
+      await enqueue(tx, workspace, 'billing.tell', 'suspended');
+      return { id: workspace };
+    }
+    case 'restore': {
+      const { rows } = await tx.query<{ id: string }>(
+        'update workspace_suspensions set restored_at=now(),restored_by=$1 where restored_at is null returning id',
+        [operator],
+      );
+      if (!rows.length) throw new ClientError(409, 'notSuspended');
+      await dropWaiting(tx, workspace);
+      await askAgain(tx);
+      await audit(tx, workspace, operator, 'operator.restored', rows[0].id);
+      await enqueue(tx, workspace, 'billing.tell', 'restored');
+      return { id: workspace };
+    }
+  }
+}
+
 export async function actBusinesses(
   operator: string,
   action: BusinessAction,
 ): Promise<{ id: string; url?: string }> {
   if (action.action === 'create') return create(operator, action);
-  const { workspace } = action;
-  return scoped(operator, workspace, async (tx) => {
+  return scoped(operator, action.workspace, async (tx) => {
     await onlyOperators(tx);
-    const { rows: found } = await tx.query('select 1 from workspaces where id=$1', [workspace]);
-    if (!found.length) throw new ClientError(404, 'missing');
-    switch (action.action) {
-      case 'admin-link':
-        return adminLink(tx, workspace, operator, action.admin);
-      case 'limits':
-        await setLimits(tx, workspace, operator, action);
-        return { id: workspace };
-      case 'suspend': {
-        const { rows } = await tx.query<{ id: string }>(
-          `insert into workspace_suspensions (workspace_id,reason,suspended_by) values ($1,$2,$3)
-           on conflict (workspace_id) where restored_at is null do nothing returning id`,
-          [workspace, action.reason, operator],
-        );
-        if (!rows.length) throw new ClientError(409, 'alreadySuspended');
-        await audit(tx, workspace, operator, 'operator.suspended', rows[0].id, { reason: action.reason });
-        await enqueue(tx, workspace, 'billing.tell', 'suspended');
-        return { id: workspace };
-      }
-      case 'restore': {
-        const { rows } = await tx.query<{ id: string }>(
-          'update workspace_suspensions set restored_at=now(),restored_by=$1 where restored_at is null returning id',
-          [operator],
-        );
-        if (!rows.length) throw new ClientError(409, 'notSuspended');
-        await dropWaiting(tx, workspace);
-        await askAgain(tx);
-        await audit(tx, workspace, operator, 'operator.restored', rows[0].id);
-        await enqueue(tx, workspace, 'billing.tell', 'restored');
-        return { id: workspace };
-      }
-    }
+    return applyBusiness(tx, operator, action);
   });
 }

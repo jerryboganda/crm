@@ -688,6 +688,10 @@ a.setup-prompt:hover > .icon-chevron {
 }
 
 /* Reading pages */
+/* The order starts a little below the header, as a page to be read through does. */
+.accept > main {
+  margin-block-start: var(--s6);
+}
 .legal > main {
   display: grid;
   gap: var(--s5) var(--s7);

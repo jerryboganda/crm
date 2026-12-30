@@ -1,5 +1,5 @@
 import { spawn } from 'node:child_process';
-import { readFile, rm, stat, statfs, writeFile } from 'node:fs/promises';
+import { readdir, readFile, rm, stat, statfs, writeFile } from 'node:fs/promises';
 import { pipeline } from 'node:stream/promises';
 import { countedWith, countsQuery, differences, missingFrom } from '../src/backup-list.ts';
 import { pgTransaction, poolFor, postgresUrl } from '../src/postgres.ts';
@@ -15,6 +15,7 @@ const {
   CRM_OPERATOR_EMAIL: operator,
   CRM_WATCH_APP: app = 'http://app:3000',
   CRM_WATCH_PUBLIC: address,
+  CRM_WAL_DIRS: walDirs = '',
 } = process.env;
 const hour = Number(process.env.CRM_BACKUP_HOUR ?? 1);
 const keepDays = Number(process.env.CRM_BACKUP_DAYS ?? 30);
@@ -35,6 +36,24 @@ if (missing.length || !(hour >= 0 && hour < 24) || !(keepDays >= 7)) {
 const offServer = !remote.startsWith('/');
 const place = process.env.CRM_KEEPER_DIR ?? '/work';
 const pool = poolFor(postgresUrl(owner).href, 1);
+const chatPool = chat && walDirs ? poolFor(postgresUrl(chat).href, 1) : null;
+
+/** Point-in-time recovery works while the change log goes out and a base copy from the last day is there. */
+async function recoveryWorks() {
+  for (const db of [pool, chatPool].filter(Boolean)) {
+    const { rows } = await db.query(
+      `select coalesce(last_failed_time>coalesce(last_archived_time,'-infinity'),false) stuck from pg_stat_archiver`,
+    );
+    if (rows[0].stuck) return false;
+  }
+  for (const dir of walDirs.split(',').filter(Boolean)) {
+    const names = (await readdir(`${dir}/base`)).filter((name) => !name.endsWith('partial')).sort();
+    const last = names.at(-1);
+    if (!last || Date.now() - (await stat(`${dir}/base/${last}/finished`)).mtimeMs > 26 * 3_600_000)
+      return false;
+  }
+  return true;
+}
 
 function command(name, args, { input, env = {}, stdio } = {}) {
   const child = spawn(name, args, {
@@ -377,6 +396,7 @@ async function round() {
       ({ ok }) => ok || found.add('public'),
       () => found.add('public'),
     );
+  if (walDirs && !(await recoveryWorks().catch(() => false))) found.add('recovery-log');
   const { bavail, blocks, bsize } = await statfs(place);
   if (bavail / blocks < 0.1 || bavail * bsize < 5e9) found.add('disk');
   const { tell, watch } = look(state.watch, [...found], Date.now());

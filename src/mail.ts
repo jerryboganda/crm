@@ -125,6 +125,11 @@ const copy = {
     en: `One of the addresses that receives updates from ${business} did not answer 10 times in a row, so we stopped sending to it. Check your program, then turn the address on again here:`,
     ar: `أحد العناوين التي تستقبل تحديثات ${business} لم يستجب 10 مرات متتالية، فأوقفنا الإرسال إليه. افحص برنامجك ثم شغّل العنوان من جديد من هنا:`,
   }),
+  'platform-alert': () => ({
+    subject: 'Connected programs need a look · البرامج المتصلة تحتاج إلى نظرة',
+    en: 'Something unusual happened with a connected program or with the work it started. The service console says what, and can stop all changes by programs at once:',
+    ar: 'حدث أمر غير معتاد مع برنامج متصل أو مع العمل الذي بدأه. تعرض لوحة الخدمة التفاصيل، ومنها يمكن إيقاف كل تغييرات البرامج فورًا:',
+  }),
   'owner-approved': () => ({
     subject: 'You can create your business · يمكنك إنشاء نشاطك',
     en: 'Your request to start a business was approved. Within 14 days, create an account with this email address here:',
@@ -263,6 +268,16 @@ export const troubleWords: Record<Trouble, { en: [string, string]; ar: [string, 
       'لا تعتمد على أحدث نسخة. اقرأ سجل خدمة النسخ وأنشئ نسخة جديدة.',
     ],
   },
+  'recovery-log': {
+    en: [
+      'Point-in-time recovery has stopped: the change log or its base copy is not being written.',
+      'Read the logs of db, chat-db, pitr and chat-pitr, and check the free disk space.',
+    ],
+    ar: [
+      'توقف الاسترجاع إلى لحظة محددة: لا يُكتب سجل التغييرات أو نسخته الأساسية.',
+      'اقرأ سجلات db وchat-db وpitr وchat-pitr، وتحقق من المساحة الخالية.',
+    ],
+  },
   chat: {
     en: [
       'The message server does not answer.',
@@ -292,6 +307,7 @@ const troubleNames: Record<Trouble, [en: string, ar: string]> = {
   'backup-local': ['the outside place for backups', 'المكان الخارجي للنسخ'],
   'backup-missing': ['the newest copy', 'أحدث نسخة'],
   'restore-failed': ['the weekly test restore', 'تجربة الاستعادة الأسبوعية'],
+  'recovery-log': ['point-in-time recovery', 'الاسترجاع إلى لحظة محددة'],
   chat: ['the message server', 'خادم الرسائل'],
   disk: ['disk space', 'مساحة القرص'],
   public: ['the public address', 'العنوان العام'],

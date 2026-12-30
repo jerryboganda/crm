@@ -272,6 +272,7 @@ export const tenantTables = [
   'subscription_terms',
   'retention_rules',
   'record_views',
+  'template_offers',
 ];
 
 async function verifyLogin(pool: Pool, role: 'crm_runtime' | 'crm_identity') {

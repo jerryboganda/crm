@@ -25,6 +25,8 @@ const budgets = {
   visitor: [300, 60],
   /** One business's programs together, however many keys they use. */
   client: [600, 60],
+  /** One program of the operator, across every one of its tools. */
+  assistant: [120, 60],
   authenticator: [10, 600],
   recovery: [30, 600],
 } as const;

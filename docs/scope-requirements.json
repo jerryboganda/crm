@@ -1073,7 +1073,7 @@
       "links.spec.ts",
       "meta-review.spec.ts"
     ],
-    "note": "Backups are encrypted and carry a list of counts that the test restore must match. Owners, managers and operators must use an authenticator (DEC-016). The privacy notice states that traffic inside the server is not encrypted again. Backups are switched off on this installation by decision DEC-015, and the requirement for a copy outside the server is withdrawn."
+    "note": "Backups are encrypted and carry a list of counts that the test restore must match. Owners, managers and operators must use an authenticator (DEC-018). The privacy notice states that traffic inside the server is not encrypted again. Backups are switched off on this installation by decision DEC-015, and the requirement for a copy outside the server is withdrawn."
   },
   {
     "id": "PH-H7",

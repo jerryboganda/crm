@@ -68,6 +68,13 @@ const pages: Record<string, readonly Learner[] | typeof itself> = {
   '/operator/look': operator,
   '/operator/pages': operator,
   '/operator/plans': operator,
+  '/operator/approvals': operator,
+  '/operator/assistants': operator,
+  '/operator/delivery': operator,
+  '/operator/policy': operator,
+  // An assistant's own application sends the operator here. Opened on its own it has nothing to show, and the
+  // lesson about connecting assistants teaches it.
+  '/connect/assistant': itself,
   '/operator/learn': itself,
   '/operator/learn/[lesson]': itself,
 };

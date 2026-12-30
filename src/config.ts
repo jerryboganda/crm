@@ -229,6 +229,8 @@ export function productionProblems(env: Env) {
   } catch (error) {
     problems.push((error as Error).message.split(' ')[0]);
   }
+  if (env.CRM_ENVIRONMENT && !['production', 'staging'].includes(env.CRM_ENVIRONMENT))
+    problems.push('CRM_ENVIRONMENT');
   for (const name of ['CRM_LOCAL_AUTH_MAIL_DIR', 'CRM_LOCAL_AUTH', 'STARTUP_DB'])
     if (env[name]) problems.push(`${name} (remove)`);
   return problems;

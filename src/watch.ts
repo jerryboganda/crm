@@ -8,6 +8,7 @@ export const troubles = [
   'backup-local',
   'backup-missing',
   'restore-failed',
+  'recovery-log',
   'chat',
   'disk',
   'public',

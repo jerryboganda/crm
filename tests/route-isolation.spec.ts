@@ -47,6 +47,7 @@ const file = { at: { id: '{file}' } };
 
 /** One line for each thing that can be asked for. A route that is missing here fails the first test. */
 const table: Record<string, Entry> = {
+  'POST accept': ['signed'],
   'POST account/authenticator': ['person'],
   'POST account/keep-authenticator': ['public'],
   'POST accounts': ['business'],
@@ -168,6 +169,8 @@ const table: Record<string, Entry> = {
   'POST operator/pages': ['operator'],
   'GET operator/plans': ['operator'],
   'POST operator/plans': ['operator'],
+  'GET operator/management': ['operator'],
+  'POST operator/management': ['operator'],
   'GET outreach': ['business', { ask: ['', 'view=history&when=planned'], shows: true }],
   'POST outreach': ['business'],
   'POST pay': ['public'],
@@ -179,6 +182,27 @@ const table: Record<string, Entry> = {
   'POST rates': ['business'],
   'GET reminders': ['business', { shows: true }],
   'POST reminders': ['business'],
+  'POST platform/oauth/revoke': ['signed'],
+  'POST platform/oauth/token': ['signed'],
+  'GET platform/v1/audit-events': ['key'],
+  'GET platform/v1/businesses': ['key'],
+  'GET platform/v1/businesses/[id]': ['key'],
+  'GET platform/v1/businesses/[id]/readiness': ['key'],
+  'GET platform/v1/businesses/[id]/usage': ['key'],
+  'GET platform/v1/contacts': ['key'],
+  'DELETE platform/v1/mcp': ['key'],
+  'GET platform/v1/mcp': ['key'],
+  'POST platform/v1/mcp': ['key'],
+  'GET platform/v1/openapi.json': ['public'],
+  'POST platform/v1/operations': ['key'],
+  'GET platform/v1/operations/[id]': ['key'],
+  'POST platform/v1/operations/[id]/retry': ['key'],
+  'GET platform/v1/plans': ['key'],
+  'POST platform/v1/proposals': ['key'],
+  'GET platform/v1/proposals/[id]': ['key'],
+  'POST platform/v1/proposals/[id]/decision': ['operator'],
+  'POST platform/v1/quotes/preview': ['key'],
+  'GET platform/v1/subscriptions/[id]': ['key'],
   'GET reports/[view]': ['business', { shows: true }],
   'GET reviews': [
     'business',
@@ -216,6 +240,8 @@ const table: Record<string, Entry> = {
   'POST transcripts': ['business'],
   'GET unsubscribe/[token]': ['public', { at: { token: '{contact}' } }],
   'POST unsubscribe/[token]': ['signed', { at: { token: '{contact}' } }],
+  'GET starter': ['business', { shows: true }],
+  'POST starter': ['business'],
   'GET v1/[name]': ['key'],
   'GET v1/[name]/[id]': ['key'],
   'PUT v1/[name]/[id]': ['key'],
@@ -428,6 +454,7 @@ const kinds: Record<string, string> = {
     staff: 'member',
   },
   replaces: 'agreement',
+  'starter offer': 'offer',
   'accounts account': 'account',
   'accounts identity': 'identity',
   'ad-accounts id': 'adAccount',
@@ -986,7 +1013,7 @@ async function business(mark: string) {
       'post',
     ],
     ...['correction', 'campaign', 'invoice', 'invitation', 'stage', 'signIn', 'template'],
-    ...['adAccount', 'set', 'advert', 'birthday', 'reminder', 'step', 'rule', 'run'],
+    ...['adAccount', 'set', 'advert', 'birthday', 'reminder', 'step', 'rule', 'run', 'offer'],
   ];
   const ids: Ids = Object.fromEntries(names.map((name) => [name, crypto.randomUUID()]));
   const now = new Date();
@@ -1003,6 +1030,10 @@ async function business(mark: string) {
     name: `${mark} inbox`,
   });
   await own(at, 'teams', { id: ids.team, name: `${mark} team` });
+  await own(at, 'template_offers', {
+    ...{ id: ids.offer, name: `${mark} setup`, offered_by: 'nobody' },
+    content: JSON.stringify({ stages: [], replies: [], answers: [], reminders: [], views: [] }),
+  });
   await own(at, 'labels', { id: ids.label, name: `${mark} label`, colour: '#1f6f8b' });
   await own(at, 'custom_fields', {
     id: ids.field,
@@ -1453,6 +1484,9 @@ const otherwise: Record<string, string> = {
   'POST saved-views save filters.product': '200',
   'POST saved-views save filters.stage': '200',
   'POST stages order stages.0': '409 stagesChanged',
+  // An offer that is not this business's is answered like one that was already decided.
+  'POST starter dismiss offer': '409 changed',
+  'POST starter take offer': '409 changed',
   'POST support approve grant': '409 supportClosed',
   'POST support decline grant': '409 supportClosed',
   'POST support end grant': '409 supportClosed',
@@ -1764,7 +1798,9 @@ test('PH-W7 · the routes for one person, the operators, a program and a provide
   }
   // Records of the platform itself, which no business holds.
   const unknown = Object.fromEntries(
-    ['job', 'term', 'reset', 'approval'].map((name) => [name, crypto.randomUUID()]),
+    ['job', 'term', 'reset', 'approval', 'id', 'business', 'businessId', 'executorId', 'companies'].map(
+      (name) => [name, crypto.randomUUID()],
+    ),
   );
   for (const name of guarded('operator')) {
     await rested();

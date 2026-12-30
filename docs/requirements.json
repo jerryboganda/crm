@@ -83,7 +83,8 @@
         "provisioning.spec.ts",
         "jobs.spec.ts",
         "account-screens.spec.ts",
-        "chatwoot-smoke.mjs"
+        "chatwoot-smoke.mjs",
+        "management.spec.ts"
       ],
       "build": "0.1.0-workspaces",
       "evidence": [
@@ -227,7 +228,8 @@
         "support.spec.ts",
         "support-screens.spec.ts",
         "sale.spec.ts",
-        "links.spec.ts"
+        "links.spec.ts",
+        "management.spec.ts"
       ],
       "build": "0.1.0-links",
       "evidence": [
@@ -236,7 +238,7 @@
       ],
       "reviewer": null,
       "blockers": [
-        "Owners, managers and operators must use an authenticator (DEC-016). Awaiting independent review and staff sign-in on the deployed service."
+        "Owners, managers and operators must use an authenticator (DEC-018). Awaiting independent review and staff sign-in on the deployed service."
       ],
       "title": "Identity and staff access",
       "approach": "Build",
@@ -263,7 +265,7 @@
           ],
           "reviewer": null,
           "blockers": [
-            "Owners, managers and operators must use an authenticator (DEC-016). Signing in again with a code, and switching between businesses, ran only in the fixtures."
+            "Owners, managers and operators must use an authenticator (DEC-018). Signing in again with a code, and switching between businesses, ran only in the fixtures."
           ]
         },
         {
@@ -735,7 +737,8 @@
       "verification": "fixture",
       "tests": [
         "platform.spec.ts",
-        "billing-screens.spec.ts"
+        "billing-screens.spec.ts",
+        "management.spec.ts"
       ],
       "build": "0.1.0-reports-billing",
       "evidence": [
@@ -842,7 +845,8 @@
       "verification": "fixture",
       "tests": [
         "platform.spec.ts",
-        "sale.spec.ts"
+        "sale.spec.ts",
+        "management.spec.ts"
       ],
       "build": "0.1.0-reports-billing",
       "evidence": [

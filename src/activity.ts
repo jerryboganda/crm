@@ -163,6 +163,7 @@ const names = [
   ['business', 'business', 'settings'],
   ['setup.', 'setup', 'settings'],
   ['stage.', 'stages', 'settings'],
+  ['starter.', 'starterContent', 'settings'],
   ['case_category.', 'caseCategories', 'settings'],
   ['saved_reply.', 'savedReply', 'settings'],
   ['saved_view.', 'savedView', 'settings'],
