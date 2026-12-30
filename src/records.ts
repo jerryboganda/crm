@@ -522,7 +522,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
              case when h.kind=any($2::text[]) then coalesce((select max(i.created_at) from messages i
                where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+${replyWindow} end window_until,
              case when c.surface='instagram' then '@'||h.linked_name else h.address end account,c.surface,
-             coalesce(h.kind='whatsapp' and c.person_key like 'phone:%' and h.address !~ '^\+?(1|20|84|234)'
+             coalesce(h.kind='whatsapp' and c.person_key like 'phone:%' and h.address !~ '^[+]?(1|20|84|234)'
                and exists (select 1 from call_lines l where l.channel_id=c.channel_id and l.state='on'),false) callable
            from conversations c ${leadOf}
            left join memberships m on (m.workspace_id,m.user_id)=(c.workspace_id,c.assignee)
