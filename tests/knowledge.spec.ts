@@ -335,6 +335,15 @@ test('PH-AI4 · a picture belongs to one product or a comparison, and only a cur
   expect(Buffer.from(await shown.arrayBuffer())).toEqual(jpeg);
   expect(await scoped(owner.id, at.id, (tx) => storedBytes(tx, at.id))).toBe(png.length + jpeg.length);
 
+  // Owner rule, 30 December 2026: AI never sends audio. The library is all an automatic reply can attach.
+  for (const sound of ['OggS', 'ID3', 'RIFF....WAVE'])
+    await expect(
+      upload(at, details, Buffer.concat([Buffer.from(sound), Buffer.alloc(200, 1)])),
+    ).rejects.toMatchObject({ code: 'imageUnsupported' });
+  await expect(
+    asOwner("update media_assets set media_type='audio/ogg' where workspace_id=$1", [at.id]),
+  ).rejects.toThrow(/check constraint/);
+
   const elsewhere = await shop(stranger, 'Other picture shop');
   await expect(viewImage(stranger.id, elsewhere.id, single.id)).rejects.toMatchObject({ status: 404 });
   await expect(

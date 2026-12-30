@@ -33,6 +33,7 @@ Every string ships in English and Arabic. Check both directions, both themes, ke
 
 anti-slop leaves this work out of scope except for comments. These rules carry the same standard:
 
+- **AI never sends audio.** Owner, 30 December 2026: never build AI voice replies, text to speech, or any automatic path that can attach a sound file to a customer message. Staff may record their own voice notes, and speech may be turned into text.
 - **Works or does not exist.** No stub endpoints, fake success or settings that change nothing.
 - **Evidence over claims.** Start from a failing test. Record what ran. A mock never closes a live integration check.
 - **Tenant scope.** Every business table has `workspace_id`, a composite key, forced row security and an entry in `tenantTables`. Every query runs through `scoped()`. Jobs carry IDs and recheck permission and state when they run.
