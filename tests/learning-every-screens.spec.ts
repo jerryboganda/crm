@@ -67,7 +67,7 @@ for (const [locale, theme, size, t] of [
       page.on('console', (message) => message.type() === 'error' && wrong.push(`${now}: ${message.text()}`));
       await page.route('**/api/workspace*', async (route) => {
         if (route.request().method() !== 'GET') return route.fallback();
-        const answer = await route.fetch();
+        const answer = await route.fetch({ timeout: 30_000 });
         const body = await answer.json();
         Object.assign(body.active, roles[learner]);
         body.learning = { done: [], known: null, suggested: [], on: [...conditions] };
@@ -132,5 +132,7 @@ for (const [locale, theme, size, t] of [
           else expect(saved.at(-1)).toBe(id);
         });
       }
+      // An answer that is still on its way would fail whichever test runs next.
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
       expect(wrong).toEqual([]);
     });
