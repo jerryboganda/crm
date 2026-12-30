@@ -2,10 +2,11 @@
 
 import { type RefObject, useEffect, useRef, useState } from 'react';
 import type { LiveUpdate } from '../../src/live';
-import { callsChanged } from './calls';
 import { watching } from './seen';
 
 export const presenceChanged = 'crm:presence';
+/** Something about calls changed. */
+export const callsChanged = 'crm:calls';
 
 export type Line = 'ok' | 'reconnecting' | 'offline';
 /** What to load: the whole screen, or the lists and the chats named here. Null stands for any open chat. */

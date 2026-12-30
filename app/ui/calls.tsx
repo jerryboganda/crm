@@ -4,11 +4,10 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { LiveCall } from '../../src/calls';
 import type { ConversationRecord } from '../../src/records';
 import { Icon } from './icons';
+import { callsChanged } from './live';
 import { fill, useText } from './preferences';
 import { useWorkspace } from './session';
 
-/** Something about calls changed, which the line for live updates says. */
-export const callsChanged = 'crm:calls';
 const callThis = 'crm:call';
 
 export const startCall = (conversation: string) =>
