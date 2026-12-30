@@ -228,6 +228,7 @@ for (const [locale, theme, t] of looks) {
       { hours: 168, ...empty },
     ];
     // Only the owner of the database can appoint an operator, so the figures are given here.
+    await page.route('**/api/operator/learning', (route) => route.fulfill({ json: { done: [] } }));
     await page.route('**/api/operator', (route) =>
       route.fulfill({
         json: {

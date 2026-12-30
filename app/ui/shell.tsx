@@ -9,6 +9,8 @@ import { Checkout } from './checkout';
 import { useClearRead, useSignOut } from './device';
 import { Icon, type IconName } from './icons';
 import { Jump, useJump } from './jump';
+import { useLearning } from './learn/progress';
+import { Spotlight } from './learn/spotlight';
 import { useKeyboardRoom } from './keyboard';
 import { NewNotice } from './notices';
 import { fill, usePreferences, useText } from './preferences';
@@ -40,6 +42,7 @@ export function Shell({ children }: { children: ReactNode }) {
   const sells = active.role !== 'finance';
   const leads = active.role === 'owner' || active.role === 'manager';
   const { attendance } = snapshot;
+  const teaches = useLearning().all.length > 0;
   const alerts = snapshot.notices.length + snapshot.linkNotices.length + snapshot.removals.length;
   /** `first` starts a new group. */
   const links: { href: string; name: RailName; count?: number; first?: boolean }[] = [
@@ -74,7 +77,8 @@ export function Shell({ children }: { children: ReactNode }) {
         ] as const)
       : []),
     ...(leads ? ([{ href: '/overview', name: 'overview' }] as const) : []),
-    { href: '/settings', name: 'settings', first: true },
+    ...(teaches ? ([{ href: '/learn', name: 'learn', first: true }] as const) : []),
+    { href: '/settings', name: 'settings', first: !teaches },
   ];
   const pages = [
     ...links.map(({ href, name }) => ({ href, name: t[name], icon: name })),
@@ -122,7 +126,7 @@ export function Shell({ children }: { children: ReactNode }) {
   /** On a phone these stand under More, which then speaks for them. */
   const folded = new Set<RailName>([
     ...(sells ? (['today', 'sales'] as const) : []),
-    ...(['cases', 'comments', 'overview', 'settings'] as const),
+    ...(['cases', 'comments', 'overview', 'learn', 'settings'] as const),
   ]);
   const waiting = links.filter(({ name, count }) => !!count && folded.has(name));
 
@@ -206,6 +210,7 @@ export function Shell({ children }: { children: ReactNode }) {
         switcher={!flags.place && switcher('account-workspace')}
         sells={sells}
         leads={leads}
+        teaches={teaches}
         alerts={alerts}
       />
       <main id="main" tabIndex={-1} className="content">
@@ -224,6 +229,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <Checkout />
       </Suspense>
       <Jump pages={pages} />
+      <Spotlight />
       <NewNotice key={active.id} open={/^\/inbox\/([^/]+)/.exec(path)?.[1]} />
       <Toast />
     </div>
@@ -241,6 +247,7 @@ type RailName = Extract<
   | 'sales'
   | 'shift'
   | 'overview'
+  | 'learn'
   | 'settings'
 >;
 
@@ -257,11 +264,13 @@ function Account({
   switcher,
   sells,
   leads,
+  teaches,
   alerts,
 }: {
   switcher: ReactNode;
   sells: boolean;
   leads: boolean;
+  teaches: boolean;
   alerts: number;
 }) {
   const t = useText();
@@ -322,6 +331,12 @@ function Account({
           <Link href="/overview" className="line-link" onClick={close}>
             <Icon name="overview" size={20} />
             {t.overview}
+          </Link>
+        )}
+        {teaches && (
+          <Link href="/learn" className="line-link" onClick={close}>
+            <Icon name="learn" size={20} />
+            {t.learn}
           </Link>
         )}
         <Link href="/settings" className="line-link" onClick={close}>

@@ -2,6 +2,7 @@ import { cookies, headers } from 'next/headers';
 import { cache } from 'react';
 import { type Brand, placeOf } from '../src/places';
 import { platformLook } from '../src/platform-look';
+import { lessonOf } from '../src/learning/catalogue';
 import { ar, en } from './language';
 
 /** The client this address belongs to. A failed lookup shows the shared look, and the data requests report the fault. */
@@ -27,3 +28,9 @@ export async function preferences() {
 export const titled = (key: keyof typeof en) => async () => ({
   title: ((await preferences()).locale === 'ar' ? ar : en)[key],
 });
+
+/** The tab of a lesson says its name, or only Learn for an address that is none. */
+export function lessonTitle(id: string) {
+  const known = lessonOf(id);
+  return titled(known ? (`learn_${known.id}` as const) : 'learn')();
+}

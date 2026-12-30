@@ -2187,7 +2187,10 @@
         "guides/staff.en.md"
       ],
       "evidence": [
-        "guides.spec.ts"
+        "guides.spec.ts",
+        "learning-coverage.spec.ts",
+        "learning-every-screens.spec.ts",
+        "learning-real-screens.spec.ts"
       ],
       "dependencies": [
         "Owner approval after independent QA and open acceptance"

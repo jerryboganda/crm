@@ -11,6 +11,7 @@ Check 5.08 needs five people who have never seen the product. Automated tests ca
 ## Before each session
 
 1. Give the person the [staff guide](guides/staff.en.md), or its [Arabic version](guides/staff.ar.md), for five minutes. Then take it away.
+   A second group of five can get the lessons under **Learn** in place of the guide: the welcome and the five lessons of the first day. Write down which of the two each person had, so the results can be compared.
 2. Say: "I am testing the screen, not you. Tell me what you are looking for."
 3. Read out one task at a time. Start the clock when you stop reading.
 

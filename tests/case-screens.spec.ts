@@ -72,6 +72,7 @@ for (const [locale, theme, t] of [
       await prepare(screen);
       await post('/api/auth/sign-up/email', { email, name, password }, screen);
       await act({ action: 'join', token: url.split('.').at(-1) }, screen);
+      await post('/api/learning', { action: 'mark', mark: 'welcome' }, screen);
       return screen;
     };
     const rep = await join('Sam Rep', 'agent');

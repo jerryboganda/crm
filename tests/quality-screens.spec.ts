@@ -62,6 +62,7 @@ for (const [locale, theme, t] of looks)
       const person = await enter(browser, name);
       const { url } = await owner.post('/api/workspace', { action: 'invite', email: person.email, role }, id);
       await person.post('/api/workspace', { action: 'join', token: new URL(url).hash.split('.')[1] }, id);
+      await person.post('/api/learning', { action: 'mark', mark: 'welcome' }, id);
       return person;
     };
     const [lead, rana] = [await join('Omar Lead', 'manager'), await join('Rana One', 'agent')];

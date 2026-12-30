@@ -6,6 +6,7 @@ import { useEffect, type ReactNode } from 'react';
 import type { Queue } from '../../src/inbox';
 import { Empty } from './empty';
 import { Icon } from './icons';
+import { LearnThis } from './learn/learn-this';
 import { Availability } from './notices';
 import { fill, usePreferences, useText } from './preferences';
 import { conversationLink, InboxQueue, isQueue, quickQueues, useInboxRows } from './queue';
@@ -108,23 +109,26 @@ export function InboxFrame({ children }: { children: ReactNode }) {
                 {t.caughtUp}
               </p>
             ))}
+          <LearnThis />
         </div>
         {!!snapshot.comments?.waiting && (
           <Link href="/comments" className="line-link phone-only">
             {fill(t.commentsWaiting, { count: number.format(snapshot.comments.waiting) })}
           </Link>
         )}
-        <Segmented
-          label={t.quickLists}
-          value={quickQueues.find((name) => name === queue)}
-          options={[
-            { value: 'all', label: t.quickAll },
-            // How many that is stands in the line above.
-            { value: 'unanswered', label: t.quickReply },
-            { value: 'mine', label: t.quickMine, count: counts?.mine },
-          ]}
-          onChange={show}
-        />
+        <div data-learn="inbox-quick">
+          <Segmented
+            label={t.quickLists}
+            value={quickQueues.find((name) => name === queue)}
+            options={[
+              { value: 'all', label: t.quickAll },
+              // How many that is stands in the line above.
+              { value: 'unanswered', label: t.quickReply },
+              { value: 'mine', label: t.quickMine, count: counts?.mine },
+            ]}
+            onChange={show}
+          />
+        </div>
         <InboxQueue queue={queue} open={id} deal={params.get('deal')} onQueue={show} />
       </section>
       <div className="inbox-main">{children}</div>

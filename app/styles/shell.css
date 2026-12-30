@@ -623,7 +623,7 @@ main:has(.inbox) > .shift-strip {
   .rail > .jump-open,
   .rail > .rail-foot,
   .rail.sells :is(.tab-today, .tab-sales),
-  .rail :is(.tab-cases, .tab-comments, .tab-overview, .tab-settings),
+  .rail :is(.tab-cases, .tab-comments, .tab-overview, .tab-learn, .tab-settings),
   .shift-strip {
     display: none;
   }

@@ -12,11 +12,15 @@ belong to Better Auth and are left out as well.
 erDiagram
   "user" ||--o{ authenticator_resets : has
   "user" ||--o{ memberships : has
+  "user" ||--o{ operator_lessons : has
   "user" ||--o{ operators : has
   "user" ||--o{ password_links : has
   "user" ||--o{ push_choices : has
   "user" ||--o{ push_devices : has
   memberships ||--o{ invitations : has
+  memberships ||--o{ lesson_looks : has
+  memberships ||--o{ lesson_progress : has
+  memberships ||--o{ lesson_suggestions : has
   memberships ||--o{ team_members : has
   teams ||--o{ team_members : has
   workspaces ||--o{ invitations : has
@@ -53,6 +57,10 @@ erDiagram
 | `record_views` | One business. In its copy | `workspace_id` uuid, `id` uuid, `viewer` text, `kind` text, `subject` text, `viewed_at` timestamptz, `quarter` timestamptz |
 | `push_devices` | Shared by the service | `id` uuid, `user_id` text, `session_id` text, `endpoint_digest` text, `sealed` text, `label` text, `locale` text, `place` uuid?, `created_at` timestamptz, `seen_at` timestamptz |
 | `push_choices` | Shared by the service | `user_id` text, `muted` text[], `quiet_from` text?, `quiet_until` text?, `time_zone` text? |
+| `lesson_progress` | One business. In its copy | `workspace_id` uuid, `user_id` text, `lesson` text, `version` smallint, `finished_at` timestamptz, `recalled` smallint |
+| `lesson_looks` | One business. In its copy | `workspace_id` uuid, `user_id` text, `lessons` text[] |
+| `lesson_suggestions` | One business. In its copy | `workspace_id` uuid, `user_id` text, `lesson` text, `suggested_by` text, `suggested_at` timestamptz |
+| `operator_lessons` | Shared by the service | `user_id` text, `lesson` text, `version` smallint, `finished_at` timestamptz, `recalled` smallint |
 
 ## Customers and conversations
 

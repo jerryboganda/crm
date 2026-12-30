@@ -8,6 +8,7 @@ import { load } from './data';
 import { Dialog } from './dialog';
 import { initials } from './frame';
 import { Icon, type IconName } from './icons';
+import { findLessons, titleOf, useLearning } from './learn/progress';
 import { fill, usePreferences, useText } from './preferences';
 import { useFormats, useWorkspace } from './session';
 import { finds, settingsPath, useSettingsMenu } from './settings-menu';
@@ -54,6 +55,7 @@ function JumpBox({
   const router = useRouter();
   const turn = useThemeTurn();
   const { groups } = useSettingsMenu();
+  const { all: lessons } = useLearning();
   const [typed, setTyped] = useState('');
   const [people, setPeople] = useState<{ for: string; rows?: ContactRow[] }>({ for: '', rows: [] });
   const [at, setAt] = useState(0);
@@ -113,6 +115,14 @@ function JumpBox({
         )
       : []),
   ];
+  const taught: Entry[] = findLessons(lessons, wanted)
+    .slice(0, 6)
+    .map(({ id }) => ({
+      key: `learn/${id}`,
+      name: t[titleOf(id)],
+      icon: 'learn',
+      act: go(`/learn/${id}`),
+    }));
   const actions: Entry[] = [
     { key: 'light', name: t.jumpLight, icon: 'sun' as const, act: (from: Element) => turn('light', from) },
     { key: 'dark', name: t.jumpDark, icon: 'moon' as const, act: (from: Element) => turn('dark', from) },
@@ -144,6 +154,7 @@ function JumpBox({
   const parts = [
     { name: t.jumpPeople, entries: found, people: true },
     { name: t.jumpPages, entries: places },
+    { name: t.learnJump, entries: taught },
     { name: t.jumpActions, entries: actions },
   ].filter(({ entries }) => entries.length > 0);
   const all = parts.flatMap(({ entries }) => entries);

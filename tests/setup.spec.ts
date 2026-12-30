@@ -92,7 +92,8 @@ for (const [locale, theme, t] of [
     await screen('guide-finished');
     await finish.getByRole('button', { name: t.goToday }).click();
     await expect(page.getByRole('heading', { name: t.today, exact: true })).toBeVisible();
-    await expect(page.locator('.setup-prompt')).toHaveCount(0);
+    // Its place goes to the next lesson.
+    await expect(page.locator('.setup-prompt[href="/setup"]')).toHaveCount(0);
 
     await page.goto('/settings/team');
     await expect(page.getByRole('heading', { name: t.pendingInvitations })).toBeVisible();

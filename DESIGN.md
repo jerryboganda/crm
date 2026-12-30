@@ -104,6 +104,27 @@ One container per group. A card never holds another bordered card: inside it, ro
 - Transform and opacity only, with three exceptions: the thread's stroke, a section that unfolds, and the marker of `.switch`. Bars and meters move by translate inside a clipped track.
 - `prefers-reduced-motion` removes travel and drawing. State appears at once with the same words.
 
+### Lessons
+
+A lesson shows how to do one thing. It is the third place, beside landing and setup, where movement may take up to 900ms, because the person came to watch.
+
+| Moment | Movement | Purpose |
+| --- | --- | --- |
+| A scene opens | The camera moves in on the part that matters | Says where to look |
+| A press is shown | A pointer travels, the control sinks, the result settles in | Ties the press to its result |
+| A right press in practice | The result appears and a tick draws itself | Confirms it |
+| A wrong press in practice | The right control pulses once, beside words that say why | Helps, never fails anyone |
+| A step is done | The thread draws to the next node | Shows how far it is |
+| The real page | The ring moves from one control to the next | Joins the lesson to the work |
+
+- One scene moves for less than 5 seconds, plays once and stops. **Next** starts the following one. Pause and Replay always stand beside it.
+- Movement in a scene is CSS alone, so Pause can stop every part of it at the same place.
+- With `prefers-reduced-motion` a scene opens on its result, with a ring around the control that was pressed and the same words.
+- The words stand before the picture and say everything the picture shows. The picture is hidden from a screen reader while it plays.
+- The ground of a stage is `--rail`, the one dark panel of that screen.
+- People in a lesson are made up, and the lesson says so. Practice stays in the browser and sends nothing.
+- No points, streaks, ranks or confetti. A finished lesson gets one tick.
+
 ## Layout
 
 - Desktop work screens: rail, list, work, context. Below 1240px context becomes a drawer. Below 720px one pane shows at a time with bottom navigation and a swipe-up context sheet that also opens from a button.
@@ -138,9 +159,13 @@ Every screen is built from these. A screen that needs something else adds it her
 | `CopyButton` | `copy-field.tsx` | Copies and shows a tick |
 | `Icon`, `.sign` | `icons.tsx`, `kit.css` | Our own set, 1.8 stroke. Beside words, or with an accessible name. `.sign` once in a panel head, bare icons in rows |
 | `.split`, `.foot-bar` | `kit.css` | A form with its result beside it. A bar of actions that stays above the phone navigation |
-| `Jump` | `jump.tsx` | Ctrl K or the search button: every page this person may open, and customers by name |
+| `Jump` | `jump.tsx` | Ctrl K or the search button: every page this person may open, customers by name, and lessons |
+| `Stage`, `Spot` | `learn/stage.tsx` | One lesson picture: a small screen made of the app's own parts, with a camera and a pointer. `Spot` names a part that a scene looks at or presses |
+| `Player` | `learn/player.tsx` | One lesson: watch, try, check, then the real page |
+| `Spotlight` | `learn/spotlight.tsx` | Points at up to three real buttons. Never blocks the page |
+| `LearnThis` | `learn/learn-this.tsx` | The way from a page to its lessons, in the page head. Not drawn where no lesson is |
 
-The thread is drawn only for a real sequence with confirmed stages: a sale, setup, a live check, a domain, a follow-up path, the history of a customer. Saffron marks at most one thing on a screen besides the thread and whoever waits. As a thin fill on a light ground it is too pale, so a meter uses `--signal-text`.
+The thread is drawn only for a real sequence with confirmed stages: a sale, setup, a live check, a domain, a follow-up path, the history of a customer, the steps of one lesson and the lessons of one path. A lesson counts as confirmed once the person has finished it. Saffron marks at most one thing on a screen besides the thread and whoever waits. As a thin fill on a light ground it is too pale, so a meter uses `--signal-text`.
 
 The words of a screen live in `app/language.ts`. Its styles live in `app/styles/areas/`, and what two areas share belongs in `kit.css`.
 

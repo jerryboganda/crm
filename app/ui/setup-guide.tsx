@@ -5,6 +5,7 @@ import { useRouter } from 'next/navigation';
 import { AnimatePresence } from 'motion/react';
 import * as m from 'motion/react-m';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
+import type { LessonId } from '../../src/learning/catalogue';
 import type { Setup, SetupStep } from '../../src/setup';
 import CatalogueImport from './catalogue-import';
 import { Page } from './frame';
@@ -31,6 +32,15 @@ const drawn: Record<SetupStep, IconName> = {
   channel: 'chat',
   team: 'customers',
   reply: 'send',
+};
+
+/** The lesson that shows how each step is done. */
+const shows: Record<SetupStep, LessonId> = {
+  catalogue: 'catalogue',
+  pipeline: 'set-stages',
+  channel: 'channels',
+  team: 'invite',
+  reply: 'reply',
 };
 
 const settled = (setup: Setup, step: SetupStep) => setup[step] || setup.skipped.includes(step);
@@ -210,8 +220,12 @@ function Guide({ setup }: { setup: Setup }) {
                     </summary>
                     <div className="guide-body stack">
                       {content[step]}
-                      {!settled(setup, step) && (
-                        <div>
+                      <div className="row">
+                        <Link className="line-link" href={`/learn/${shows[step]}`}>
+                          <Icon name="learn" size={20} />
+                          {t.learnHowTo}
+                        </Link>
+                        {!settled(setup, step) && (
                           <button
                             className="text"
                             disabled={busy}
@@ -219,8 +233,8 @@ function Guide({ setup }: { setup: Setup }) {
                           >
                             {t.skipStep}
                           </button>
-                        </div>
-                      )}
+                        )}
+                      </div>
                     </div>
                   </details>
                 </li>

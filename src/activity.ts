@@ -57,6 +57,8 @@ const names = [
   ['team.archived', 'teamArchived', 'people'],
   ['team.restored', 'teamRestored', 'people'],
   ['team.', 'staffScope', 'people'],
+  ['lesson.suggested', 'lessonSuggested', 'people'],
+  ['lesson.taken_back', 'lessonTakenBack', 'people'],
   ['contact.erased', 'contactErased', 'customers'],
   ['contact.merged', 'contactsMerged', 'customers'],
   ['contact.unmerged', 'contactsUnmerged', 'customers'],

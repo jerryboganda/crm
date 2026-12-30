@@ -5,6 +5,7 @@ import * as m from 'motion/react-m';
 import Link from 'next/link';
 import { type ReactNode, useState } from 'react';
 import type { InboxRow, Queue } from '../../src/inbox';
+import type { Lesson } from '../../src/learning/catalogue';
 import type { Reason } from '../../src/urgency';
 import type { en } from '../language';
 import { BroadcastPrompt } from './broadcasts';
@@ -16,6 +17,11 @@ import { Fold } from './fold';
 import { Page, Person } from './frame';
 import { Icon } from './icons';
 import { InvitedTo } from './invitations';
+import { useHost } from './learn/host';
+import { titleOf, useLearning, whyOf } from './learn/progress';
+import { Recall } from './learn/recall';
+import { Welcome } from './learn/welcome';
+import { Prompt } from './prompt';
 import { LoadFault } from './load-fault';
 import { Availability, ForYou, useForYou } from './notices';
 import { serverNow } from './now';
@@ -49,6 +55,7 @@ export function Today() {
     >
       <Stopping />
       {finance ? <Books /> : <Work />}
+      <Welcome />
     </Page>
   );
 }
@@ -75,6 +82,7 @@ function Stopping() {
 
 /** What can wait until the customers have their replies, the most pressing first. */
 function useLater() {
+  const lesson = useLessonPrompt();
   const { support, invited, linkNotices, broadcasts, attendance, spending, setup } = useWorkspace().snapshot;
   return [
     !!support?.requests && <SupportPrompt key="support" />,
@@ -84,7 +92,72 @@ function useLater() {
     !!attendance && attendance.toDecide + attendance.leftOpen > 0 && <TeamShiftsPrompt key="shifts" />,
     !!spending?.invoice && <InvoicePrompt key="invoice" />,
     !!setup && !setup.finished && <SetupPrompt key="setup" />,
+    lesson,
   ].filter(Boolean);
+}
+
+/**
+ * One row about lessons: what a lead asked for, then what came with a new right, then the next one of the path. The
+ * last can be hidden for good. Learn keeps the lessons.
+ */
+function useLessonPrompt() {
+  const t = useText();
+  const { wished, fresh, path, next, marked } = useLearning();
+  const { setup } = useWorkspace().snapshot;
+  const { keeps } = useHost();
+  if (!keeps && next)
+    return (
+      <Prompt key="visit" href={`/learn/${next.id}`} icon="learn" title={t[titleOf(next.id)]}>
+        <span>{t[whyOf(next.id)]}</span>
+      </Prompt>
+    );
+  if (wished.length) {
+    const [{ lesson, by }] = wished;
+    const title = fill(t.learnRowSuggested, { name: by, lesson: t[titleOf(lesson.id)] });
+    return (
+      <Prompt key="wished" href={`/learn/${lesson.id}`} icon="learn" title={title}>
+        <span>{t[whyOf(lesson.id)]}</span>
+      </Prompt>
+    );
+  }
+  if (fresh.length)
+    return (
+      <Prompt
+        key="fresh"
+        href="/learn"
+        icon="learn"
+        title={fill(t.learnRowFresh, { lesson: t[titleOf(fresh[0].id)] })}
+      >
+        <span>{t.learnFreshNote}</span>
+      </Prompt>
+    );
+  // The setup guide has its own row, and each of its steps leads to its lesson.
+  if (setup && !setup.finished) return null;
+  // The months after are for Learn itself, so the row ends with the first week.
+  const early = next && (path.day.includes(next) || path.week.includes(next));
+  return early && !marked('rest') && <LessonPrompt key="learn" lesson={next} />;
+}
+
+function LessonPrompt({ lesson: { id } }: { lesson: Lesson }) {
+  const t = useText();
+  const { busy, run } = useWorkspace();
+  const { save } = useLearning();
+  return (
+    <div className="learn-prompt">
+      <Prompt href={`/learn/${id}`} icon="learn" title={fill(t.learnRow, { name: t[titleOf(id)] })}>
+        <span>{t[whyOf(id)]}</span>
+      </Prompt>
+      <button
+        className="icon-button"
+        aria-label={t.learnHide}
+        title={t.learnHide}
+        disabled={busy}
+        onClick={() => void run(() => save({ action: 'mark', mark: 'rest' }))}
+      >
+        <Icon name="close" size={20} />
+      </button>
+    </div>
+  );
 }
 
 function Later() {
@@ -159,6 +232,7 @@ function Work() {
             {first ? <NextUp key={first.key} row={first} /> : <CaughtUp key="none" />}
           </AnimatePresence>
         )}
+        {rows && !first && <Recall />}
       </div>
       {beside && <div className="today-side stack">{beside}</div>}
       <div className="today-rest stack">
@@ -371,7 +445,7 @@ function NextUp({ row }: { row: InboxRow }) {
   const readOnly = useReadOnly();
   const channelName = useChannelName();
   return (
-    <m.section className="next-up" aria-label={t.nextUp} {...moves}>
+    <m.section className="next-up" data-learn="next-up" aria-label={t.nextUp} {...moves}>
       <div className="next-head">
         <h2>{t.nextUp}</h2>
         <span className="next-wait">
@@ -401,7 +475,7 @@ function CaughtUp() {
   const { counts } = useWorkspace().snapshot;
   const tasks = !!counts && counts.overdue + counts.due > 0;
   return (
-    <m.section className="next-up" aria-label={t.nextUp} {...moves}>
+    <m.section className="next-up" data-learn="next-up" aria-label={t.nextUp} {...moves}>
       <span className="threadline" aria-hidden="true">
         <ThreadStroke reached={1} />
       </span>

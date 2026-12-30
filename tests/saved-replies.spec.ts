@@ -63,6 +63,11 @@ test('1.08 · approved bilingual saved replies are scoped and inserted into edit
       const token = new URL((await invite.json()).url).hash.split('.')[1];
       const joined = await user.api.post(workspaceRoute, { headers, data: { action: 'join', token } });
       expect(joined.ok()).toBeTruthy();
+      const seen = await user.api.post('/api/learning', {
+        headers,
+        data: { action: 'mark', mark: 'welcome' },
+      });
+      expect(seen.ok()).toBeTruthy();
     }
     expect((await outsider.api.get(route, { headers })).status()).toBe(403);
     expect(await (await outsider.api.get(route, { headers: { 'x-workspace': second } })).json()).toEqual([]);

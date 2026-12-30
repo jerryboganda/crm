@@ -204,6 +204,7 @@ for (const [locale, theme, t] of [
     );
     const token = /#invite=[a-f0-9-]{36}\.([a-f0-9]{64})$/.exec(url)![1];
     await post(staff, '/api/workspace', { action: 'join', token }, workspace);
+    await post(staff, '/api/learning', { action: 'mark', mark: 'welcome' }, workspace);
     await expect
       .poll(
         async () =>

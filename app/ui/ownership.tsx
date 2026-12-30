@@ -31,6 +31,7 @@ export function TakeChat({ record: { conversation } }: { record: ConversationRec
     <button
       className="primary"
       data-key="take"
+      data-learn="take"
       disabled={busy}
       onClick={() => void run(() => write({ action: 'take', conversation: conversation.id }))}
     >

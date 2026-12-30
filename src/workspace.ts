@@ -41,6 +41,7 @@ import { countQueues } from './inbox.ts';
 import { enqueue } from './jobs.ts';
 import { commerceKey } from './integrations.ts';
 import { cancelInvitation, invitationsFor, invite, listInvitations, useInvitation } from './invitations.ts';
+import { learningFor } from './learning.ts';
 import { limit, limitAction } from './limits.ts';
 import { receiveMerchant, signMerchant } from './merchant.ts';
 import { resumeOutreach, stopOutreach } from './outreach-stop.ts';
@@ -495,6 +496,8 @@ async function snapshotOf(
       invited,
       rights,
       viewer: actor,
+      /** Lessons this person finished, and what the business uses that has lessons of its own. */
+      learning: await learningFor(directory, actor, checked),
       suspended: null,
       workspaces,
       support: await supportState(directory, actor, checked.role),

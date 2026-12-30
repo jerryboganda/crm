@@ -8,6 +8,8 @@ import * as reports from './words/reports.ts';
 import * as people from './words/people.ts';
 import * as chat from './words/chat.ts';
 import * as systems from './words/systems.ts';
+import * as learn from './words/learn.ts';
+import * as lessons from './words/lessons.ts';
 
 export const en = {
   ...entry.en,
@@ -18,6 +20,8 @@ export const en = {
   ...people.en,
   ...chat.en,
   ...systems.en,
+  ...learn.en,
+  ...lessons.en,
   // What the service goes by until its owner names it. A screen gets the present name from `useText`.
   brand: neutralNames.en,
   today: 'Today',
@@ -5172,6 +5176,8 @@ export const en = {
   did_staffRole: 'Changed someone’s role or what they see',
   did_staffRights: 'Changed what someone may do',
   did_staffTeams: 'Changed someone’s teams',
+  did_lessonSuggested: 'Suggested a lesson to someone',
+  did_lessonTakenBack: 'Took back a suggested lesson',
   did_staffOwner: 'Handed over ownership of the business',
   did_teamArchived: 'Archived a team',
   did_teamRestored: 'Brought a team back',
@@ -5801,6 +5807,8 @@ export const ar: typeof en = {
   ...people.ar,
   ...chat.ar,
   ...systems.ar,
+  ...learn.ar,
+  ...lessons.ar,
   attachments: 'الملفات الخاصة',
   chooseFile: 'اختر ملفًا',
   addFile: 'أضف ملفًا خاصًا',
@@ -10828,6 +10836,8 @@ export const ar: typeof en = {
   did_staffRole: 'تغيير دور شخص أو ما يراه',
   did_staffRights: 'تغيير ما يُسمح لشخص بفعله',
   did_staffTeams: 'تغيير فرق شخص',
+  did_lessonSuggested: 'اقتراح درس على شخص',
+  did_lessonTakenBack: 'سحب درس مقترح',
   did_staffOwner: 'نقل ملكية النشاط',
   did_teamArchived: 'أرشفة فريق',
   did_teamRestored: 'إعادة فريق',
