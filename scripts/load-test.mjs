@@ -33,9 +33,11 @@ const settings = {
   customers: 2000,
   browsers: 2,
 };
+// 'assign' lets the app share new chats out by itself, and whoever gets one answers it.
+const assign = words.includes('assign');
 for (const word of words) {
   const [name, value] = word.split('=');
-  if (['short', 'built'].includes(word)) continue;
+  if (['short', 'built', 'assign'].includes(word)) continue;
   if (!Object.hasOwn(settings, name) || !/^\d+$/.test(value ?? '')) {
     console.error(`Unknown setting: ${word}`);
     process.exit(2);
@@ -51,7 +53,9 @@ settings.browsers = Math.min(settings.browsers, settings.people);
 
 const shift = Number(process.env.CRM_TEST_PORT_SHIFT ?? 0);
 const port = 3111 + shift;
-const base = `http://127.0.0.1:${port}`;
+// A proxy with HTTPS in front of the app, for a run that goes through one.
+const through = process.env.CRM_LOAD_THROUGH;
+const base = through ?? `http://127.0.0.1:${port}`;
 const origin = 'https://crm.example.test';
 const office = '198.51.100.7';
 const password = randomBytes(18).toString('base64url');
@@ -260,7 +264,7 @@ async function main() {
   const hook = server.items.webhooks.find(({ account_id }) => account_id === inbox.account_id);
   await boss.ask('/api/workspace', {
     action: 'routing',
-    autoAssign: false,
+    autoAssign: assign,
     awayReply: { on: false, en: '', ar: '' },
   });
   for (let turn = 1; turn <= settings.rounds; turn++)
@@ -413,8 +417,21 @@ async function main() {
     connections: new Track(),
     active: new Track(),
     locked: new Track(),
+    queue: new Track(),
     free: Infinity,
   };
+  /** The oldest job that is due and that no worker has taken, in milliseconds. */
+  const queueDelay = async () =>
+    use.queue.add(
+      Math.round(
+        (
+          await owner.query(
+            `select coalesce(extract(epoch from now()-min(run_at)),0)::float8*1000 ms from jobs
+             where failed_at is null and run_at<=now()`,
+          )
+        ).rows[0].ms,
+      ),
+    );
   const [before, workerBefore] = [await useOf(app), await useOf(worker)];
   const sample = async () => {
     use.free = Math.min(use.free, os.freemem());
@@ -439,6 +456,7 @@ async function main() {
   );
   use.allowed = about[0].most;
   await sample();
+  await queueDelay();
 
   /* The rounds. */
   say(`${settings.people} people work for ${settings.minutes} minutes`);
@@ -452,34 +470,63 @@ async function main() {
     short ? 3000 : 10_000,
   );
   ending.push(async () => clearInterval(sampler));
+  const queueSampler = setInterval(() => void queueDelay().catch(() => {}), 1000);
+  ending.push(async () => clearInterval(queueSampler));
+  const assigned = [];
   const replies = [];
   const marked = [];
   const slow = settings.minutes * 60 < settings.rounds * 25 ? 0.4 : 1;
 
-  async function round(person, turn) {
+  /** The person the app gave this chat to. */
+  async function holderOf(chat, patience) {
+    for (const end = Date.now() + patience; Date.now() < end; await wait(200)) {
+      const { rows } = await owner.query(
+        'select assignee from conversations where workspace_id=$1 and external_id=$2 and assignee is not null',
+        [workspace, String(chat.id)],
+      );
+      if (rows[0]) return people.find(({ id }) => id === rows[0].assignee);
+    }
+  }
+  // One person does one round at a time, also when the app hands them somebody else's customer.
+  const inTurn = (person, work) => {
+    const mine = (person.before ?? Promise.resolve()).then(work);
+    person.before = mine.catch(() => {});
+    return mine;
+  };
+  async function round(sender, turn) {
     if (turn % 2 === 0)
-      person.customer = server.chat(inbox.account_id, inbox.id, {
-        id: 1_000_000 + people.indexOf(person) * 1000 + turn,
-        name: `Customer ${people.indexOf(person) + 1}-${turn + 1}`,
+      sender.customer = server.chat(inbox.account_id, inbox.id, {
+        id: 1_000_000 + people.indexOf(sender) * 1000 + turn,
+        name: `Customer ${people.indexOf(sender) + 1}-${turn + 1}`,
       });
-    const chat = person.customer;
+    const chat = sender.customer;
     const mark = `q-${hex()}`;
     const answer = `r-${hex()}`;
     const label = labels[turn];
-    const one = { person, mark, chat };
+    const one = { person: sender, mark, chat };
+    const reply = { mark: answer, person: sender };
     sent.set(mark, one);
-    replies.push({ mark: answer, person });
+    replies.push(reply);
     marked.push({ mark: `${mark} ${label.id}`, one, label: label.id });
     const message = server.addMessage(chat, { content: `${mark} Is the blue bicycle still for sale?` });
     one.external = String(message.id);
     if (turn % 2) await deliver(server.typing(true, chat));
+    const written = Date.now();
     await deliver(server.event('message_created', chat, message));
     const patience = Math.min(30_000, slot / 2);
+    const person = assign ? await holderOf(chat, patience) : sender;
+    if (!person) return trouble('A chat was given to nobody');
+    if (assign && turn % 2 === 0) assigned.push(Date.now() - written);
+    one.person = reply.person = person;
+    await inTurn(person, () => handle(person, one, answer, label, turn, patience));
+  }
+  async function handle(person, one, answer, label, turn, patience) {
+    const { mark } = one;
     one.conversation = await person.until(() => person.marks.has(mark) && person.chatOf.get(mark), patience);
     if (!one.conversation) return trouble('A person waited in vain for a message');
     await pause(500 * slow, 3000 * slow);
     if (!(await person.open(one.conversation))) return trouble('A chat did not open');
-    if (turn % 2 === 0)
+    if (!assign && turn % 2 === 0)
       await person.save('/api/workspace', { action: 'take', conversation: one.conversation });
     person.writing = true;
     void person.tell();
@@ -525,6 +572,7 @@ async function main() {
   await wait(4000);
   const [mine, his] = await sample();
   clearInterval(sampler);
+  clearInterval(queueSampler);
   measuring = false;
   const seconds = (Date.now() - began.getTime()) / 1000;
   use.app.cores = ((mine.seconds - before.seconds) / seconds).toFixed(2);
@@ -566,7 +614,9 @@ async function main() {
     screen: [...sent.values()].flatMap(({ person, mark }) =>
       person.marks.has(mark) && receiptOf(mark) ? [person.marks.get(mark) - receiptOf(mark)] : [],
     ),
-    others: others.flatMap(([mark, at]) => (receiptOf(mark) ? [at - receiptOf(mark)] : [])),
+    // With chats shared out there is no queue that everybody watches.
+    others: assign ? [] : others.flatMap(([mark, at]) => (receiptOf(mark) ? [at - receiptOf(mark)] : [])),
+    assigned,
     drawn: [...drawn].flatMap(([key, at]) => {
       const mark = key.split(' ')[1];
       return sent.has(mark) && receiptOf(mark) ? [at - receiptOf(mark)] : [];
@@ -585,6 +635,8 @@ async function main() {
     began,
     commit,
     built: words.includes('built'),
+    assign,
+    through: !!through,
     machine: {
       ...machine,
       name: `${os.cpus()[0].model.trim()}, ${os.cpus().length} threads, ${os.platform()} ${os.release()}`,
@@ -681,6 +733,8 @@ async function openPages(people, drawn) {
     const context = await chrome.newContext({
       viewport: { width: 1440, height: 900 },
       serviceWorkers: 'block',
+      // The proxy of a test run signs its own certificate.
+      ignoreHTTPSErrors: !!through,
       extraHTTPHeaders: { 'x-forwarded-for': office },
     });
     await context.addCookies(
