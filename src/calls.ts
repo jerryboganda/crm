@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { z } from 'zod';
-import { audit, inScope, membership, worksInbox } from './access.ts';
+import { audit, inScope, isColleague, mayHold, membership, teamOf, worksInbox } from './access.ts';
 import { stopAgent } from './ai/agent-chat.ts';
 import { requireOwner } from './channel-account.ts';
 import { Chatwoot } from './chatwoot.ts';
@@ -10,7 +10,8 @@ import { ClientError, uuid } from './http.ts';
 import { channelFields, conversationFor, type Channel } from './inbound.ts';
 import { enqueue, type Job } from './jobs.ts';
 import { onDuty } from './next-person.ts';
-import { routeConversation } from './routing.ts';
+import { changeHands, routeConversation } from './routing.ts';
+import { addNote } from './conversation-actions.ts';
 import { open, seal } from './vault.ts';
 import { hookOn, numberOf } from './whatsapp-number.ts';
 import { seen } from './views.ts';
@@ -31,6 +32,7 @@ const notes = {
     reject: 'The customer did not allow calls.',
     call: 'Phone call',
     missed: 'Missed call',
+    back: 'Handed over during a call. Please call the customer back now.',
   },
   ar: {
     ask: 'هل تسمح لنا بالاتصال بك؟',
@@ -39,6 +41,7 @@ const notes = {
     reject: 'لم يسمح العميل بالمكالمات.',
     call: 'مكالمة هاتفية',
     missed: 'مكالمة فائتة',
+    back: 'سُلِّمت المحادثة أثناء مكالمة. يرجى معاودة الاتصال بالعميل الآن.',
   },
 };
 
@@ -485,9 +488,46 @@ export const callAction = z.discriminatedUnion('action', [
   z.object({ action: z.literal('answer'), id: uuid, sdp }),
   z.object({ action: z.literal('pass'), id: uuid }),
   z.object({ action: z.literal('end'), id: uuid }),
+  /** Meta cannot move a live call, so it ends and the colleague gets the chat to call back. */
+  z.object({ action: z.literal('handover'), id: uuid, member: z.string().min(1).max(200) }),
   z.object({ action: z.literal('call'), conversation: uuid, sdp }),
   z.object({ action: z.literal('ask'), conversation: uuid }),
 ]);
+
+/** A colleague on shift who may hold this chat. */
+async function requireTaker(tx: Transaction, conversation: string, member: string) {
+  const { rows } = await tx.query(
+    `select 1 from memberships m join conversations c on c.id=$1 and c.workspace_id=m.workspace_id
+     where m.user_id=$2 and m.role<>'finance' and m.revoked_at is null and m.away_since is null and ${onDuty('m')}
+       and ${isColleague('m')} and ${mayHold('m', teamOf('c'))}`,
+    [conversation, member],
+  );
+  if (!rows.length) throw new ClientError(409, 'cannotHold');
+}
+
+/** Ends this person's call at Meta and writes it into the chat. */
+async function hangUp(actor: string, workspace: string, id: string) {
+  const call = await scoped(actor, workspace, async (tx) => {
+    await caller(tx, workspace, actor);
+    const { rows } = await tx.query<{ channel_id: string; provider_id: string }>(
+      'select channel_id,provider_id from calls where id=$1 and person=$2 and ended_at is null',
+      [id, actor],
+    );
+    return rows[0];
+  });
+  if (!call) return;
+  const number = await numberOf(workspace, call.channel_id);
+  // The customer may have hung up in the same moment, which Meta answers with a refusal.
+  if (number)
+    await meta(`${number.config.phone_number_id}/calls`, number.config.api_key, {
+      messaging_product: 'whatsapp',
+      call_id: call.provider_id,
+      action: 'terminate',
+    }).catch((error) => {
+      if (!(error instanceof MetaRefused)) throw error;
+    });
+  await scoped('', workspace, (tx) => finish(tx, workspace, id));
+}
 
 async function caller(tx: Transaction, workspace: string, actor: string) {
   const member = await membership(tx, workspace, actor);
@@ -565,26 +605,39 @@ export async function actCall(actor: string, workspace: string, action: z.infer<
       return {};
     }
     case 'end': {
-      const call = await scoped(actor, workspace, async (tx) => {
+      await hangUp(actor, workspace, action.id);
+      return {};
+    }
+    case 'handover': {
+      const conversation = await scoped(actor, workspace, async (tx) => {
         await caller(tx, workspace, actor);
-        const { rows } = await tx.query<{ channel_id: string; provider_id: string }>(
-          'select channel_id,provider_id from calls where id=$1 and person=$2 and ended_at is null',
+        const { rows } = await tx.query<{ conversation_id: string }>(
+          "select conversation_id from calls where id=$1 and person=$2 and state='answered' and ended_at is null",
           [action.id, actor],
         );
-        return rows[0];
+        if (!rows[0]) throw new ClientError(409, 'callTaken');
+        // Asked before the call ends, so that a refusal leaves the customer on the line.
+        await requireTaker(tx, rows[0].conversation_id, action.member);
+        return rows[0].conversation_id;
       });
-      if (!call) return {};
-      const number = await numberOf(workspace, call.channel_id);
-      // The customer may have hung up in the same moment, which Meta answers with a refusal.
-      if (number)
-        await meta(`${number.config.phone_number_id}/calls`, number.config.api_key, {
-          messaging_product: 'whatsapp',
-          call_id: call.provider_id,
-          action: 'terminate',
-        }).catch((error) => {
-          if (!(error instanceof MetaRefused)) throw error;
+      await hangUp(actor, workspace, action.id);
+      await scoped(actor, workspace, async (tx) => {
+        const note = await addNote(
+          tx,
+          workspace,
+          conversation,
+          actor,
+          notes[await localeOf(tx, workspace)].back,
+        );
+        // Whoever is on the line with the customer may pass the chat on, whoever held it before.
+        await changeHands(tx, workspace, {
+          chats: [conversation],
+          to: action.member,
+          by: actor,
+          action: 'conversation.assigned',
+          note,
         });
-      await scoped('', workspace, (tx) => finish(tx, workspace, action.id));
+      });
       return {};
     }
     case 'call': {

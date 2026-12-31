@@ -187,6 +187,19 @@ test('A7 · WhatsApp calls ring the staff, are answered, missed and placed, and 
   expect(record.messages.at(-1)!.call).toMatchObject({ direction: 'outgoing', state: 'ended' });
   expect(record.waiting).toBeFalsy();
 
+  // Meta cannot move a live call, so it ends and the colleague gets the chat to call back.
+  const mate = await live.colleague(at, 'Call Mate');
+  await calling('wacid.three');
+  const live3 = (await mine()).calls[0].id;
+  await act({ action: 'answer', id: live3, sdp: offer });
+  await expect(act({ action: 'handover', id: live3, member: stranger.id })).rejects.toMatchObject({
+    code: 'cannotHold',
+  });
+  expect((await mine()).calls[0]).toMatchObject({ state: 'answered' });
+  await act({ action: 'handover', id: live3, member: mate.id });
+  expect(asked.at(-1)!.body).toMatchObject({ action: 'terminate', call_id: 'wacid.three' });
+  expect((await chat()).conversation.assignee).toBe(mate.id);
+
   // Everything that is not a call still reaches the message server.
   await deliver('messages', { messaging_product: 'whatsapp', messages: [] });
   expect(live.server.relayed).toHaveLength(1);

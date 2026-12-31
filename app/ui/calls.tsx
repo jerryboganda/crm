@@ -71,10 +71,12 @@ const drop = (held: Held | null) => {
 /** Rings, answers and places WhatsApp calls, on whatever screen the person is. */
 export function Calls() {
   const t = useText();
-  const { active, post, run, notify } = useWorkspace();
+  const { active, snapshot, post, run, notify } = useWorkspace();
   const [state, setState] = useState<Loaded>({ on: false, calls: [], ringIn: null });
   const [passed, setPassed] = useState<string[]>([]);
   const [muted, setMuted] = useState(false);
+  /** On hold neither side hears the other. */
+  const [onHold, setOnHold] = useState(false);
   /** The chat whose customer has to allow calls first. */
   const [ask, setAsk] = useState<string>();
   const [now, setNow] = useState(() => Date.now());
@@ -85,6 +87,7 @@ export function Calls() {
     drop(held.current);
     held.current = null;
     setMuted(false);
+    setOnHold(false);
   };
 
   const load = useCallback(async () => {
@@ -215,11 +218,19 @@ export function Calls() {
     return () => window.clearInterval(tick);
   }, [talking]);
 
-  const mute = () => {
-    const next = !muted;
-    held.current?.microphone.getAudioTracks().forEach((track) => (track.enabled = !next));
-    setMuted(next);
+  const sound = (silent: boolean, holding: boolean) => {
+    held.current?.microphone.getAudioTracks().forEach((track) => (track.enabled = !silent && !holding));
+    if (speaker.current) speaker.current.muted = holding;
+    setMuted(silent);
+    setOnHold(holding);
   };
+  const handOver = (call: LiveCall, member: string) =>
+    void run(async () => {
+      await post('/api/calls', { action: 'handover', id: call.id, member });
+      hangUp();
+      notify('handedOver');
+      await load();
+    });
 
   return (
     <>
@@ -259,14 +270,36 @@ export function Calls() {
                   ) : (
                     <>
                       {here && (
-                        <button type="button" aria-pressed={muted} onClick={mute}>
-                          <Icon name="mic" size={20} />
-                          {muted ? t.callUnmute : t.callMute}
-                        </button>
+                        <>
+                          <button type="button" aria-pressed={muted} onClick={() => sound(!muted, onHold)}>
+                            <Icon name="mic" size={20} />
+                            {muted ? t.callUnmute : t.callMute}
+                          </button>
+                          <button type="button" aria-pressed={onHold} onClick={() => sound(muted, !onHold)}>
+                            {onHold ? t.callResume : t.callHold}
+                          </button>
+                        </>
                       )}
                       <button type="button" className="danger" onClick={() => end(call)}>
                         {t.callEnd}
                       </button>
+                      {here && call.state === 'answered' && (
+                        <label>
+                          {t.callPassTo}
+                          <select value="" onChange={(event) => handOver(call, event.target.value)}>
+                            <option value="" disabled>
+                              {t.callPassChoose}
+                            </option>
+                            {snapshot?.colleagues
+                              .filter(({ user_id }) => user_id !== snapshot.viewer)
+                              .map(({ user_id, name }) => (
+                                <option key={user_id} value={user_id}>
+                                  {name}
+                                </option>
+                              ))}
+                          </select>
+                        </label>
+                      )}
                     </>
                   )}
                 </div>
