@@ -1,4 +1,4 @@
-# AI providers: platform pool, client pool, model and reasoning effort
+﻿# AI providers: platform pool, client pool, model and reasoning effort
 
 Built 31 December 2026 on branch `features-31dec`. Design agreed with the owner in the design interview of the same day.
 
@@ -10,18 +10,18 @@ Two AI pools can serve a business's AI features:
    connected once or several times with its **official CLI sign-in** and with an **API key or gateway token**. Accounts of
    one provider are tried in priority order, then the next connected provider in the fixed order OpenCode, Claude Code,
    ChatGPT Codex, Cline, Kilo Code (wrapping around).
-2. **Client pool** (the business's own accounts, linked at Settings → AI, `/settings/ai`). Same five providers and the
+2. **Client pool** (the business's own accounts, linked at Settings â†’ AI, `/settings/ai`). Same five providers and the
    same two ways in. OpenCode keeps one account per workspace, as before; Claude Code, Codex, Cline and Kilo may each
    have several accounts, ordered and reorderable, with failover.
 
 For each client the operator chooses the **pool**:
 
 - **Platform AI** (the default for a client with no operator routing once a platform default exists): the platform
-  accounts answer and the client sees Settings → AI read-only with a note that the service manages it. Usage is
+  accounts answer and the client sees Settings â†’ AI read-only with a note that the service manages it. Usage is
   recorded in `ai_usage` with `platform_account_id` and `provider`, counts against the client's plan `ai_calls`
   allowance, `text_cap`, `speech_cap`, `planStops`, pauses and holds exactly like our provision pool. It never touches
   `linked_usage`, the plan-free ledger of client-owned accounts.
-- **Client's own AI**: the client manages everything in Settings → AI (accounts, per-feature source, model, effort,
+- **Client's own AI**: the client manages everything in Settings â†’ AI (accounts, per-feature source, model, effort,
   fallback switch), with maximum flexibility. Nothing in the platform pool restricts them.
 
 Per-client routing for the platform pool: a client default (provider, model, reasoning effort) and optional per-feature
@@ -33,7 +33,7 @@ While the platform pool serves a client, only the operator can change any of it 
 Reasoning effort is one shared scale everywhere: provider default (empty), Off, Low, Medium, High, Max. It is stored in
 `ai_feature_settings.effort` (client pool), `workspace_ai_routing.effort` and `workspace_ai_feature_routing.effort`
 (platform pool), and `platform_ai_settings.default_effort`. The AI SDK receives the value as its top-level `reasoning`
-option (`off` → `none`), which each SDK maps to its own request shape (Anthropic `output_config.effort`, OpenAI
+option (`off` â†’ `none`), which each SDK maps to its own request shape (Anthropic `output_config.effort`, OpenAI
 `reasoning.effort`, OpenAI-compatible `reasoning_effort`). The CLI helper maps the same scale:
 
 | Scale | Claude Code CLI `--effort` | Codex CLI `--effort` | Cline CLI `--thinking` | Kilo CLI `--variant` |
@@ -47,11 +47,11 @@ option (`off` → `none`), which each SDK maps to its own request shape (Anthrop
 
 | Provider | CLI sign-in | Key or gateway | Notes |
 | --- | --- | --- | --- |
-| OpenCode | Console device sign-in (existing) | Console API key (`oc_sk_…`) | Go and Console models, usage meters, refresh rotation, as built before |
+| OpenCode | Console device sign-in (existing) | Console API key (`oc_sk_â€¦`) | Go and Console models, usage meters, refresh rotation, as built before |
 | Claude Code | `claude auth login --claudeai` in the helper: link shown, code pasted back | Anthropic API key (`x-api-key`, `GET /v1/models`) | Models: `sonnet`, `opus`, `haiku`, `fable` for the CLI; the API key lists live models |
 | ChatGPT Codex | `codex login --device-auth`: link and code | OpenAI API key (`GET /v1/models`, Responses API) | CLI models come from `codex app-server` `model/list` |
 | Cline | `cline auth cline`: link and code | Cline API key (`GET /api/v1/users/me`, `GET /api/v1/models`, chat completions with `X-Response-Format: openai`) | Existing Cline accounts only: new sign-ups closed 16 December 2026 and credits end 15 January 2027 |
-| Kilo Code | `kilo account login --device`: link and code | Kilo Gateway personal access token (`kilo_pat_…`, `GET /api/v1/models` with the token answers 401 for a bad one) | CLI models from `kilo models kilo`; gateway is OpenAI-compatible |
+| Kilo Code | `kilo account login --device`: link and code | Kilo Gateway personal access token (`kilo_pat_â€¦`, `GET /api/v1/models` with the token answers 401 for a bad one) | CLI models from `kilo models kilo`; gateway is OpenAI-compatible |
 
 ### Terms, told plainly
 
@@ -116,11 +116,11 @@ For a text feature when the platform pool serves the client:
 Only fallback-eligible failures move on: timeout, unavailable, busy/429, credit/402, missing or refused model/credential,
 not connected. A content refusal, an unreadable answer or bad input returns as it does today. A test conversations run
 or accuracy run (`alone`) never falls back: another model would be answering. For a client-pool client the existing rule
-stands: the fallback switch (default off) enables next provider → provision on the same codes.
+stands: the fallback switch (default off) enables next provider â†’ provision on the same codes.
 
 ## Files
 
-- Migration `187-ai-providers.sql`: `platform_ai_accounts`, `platform_ai_models`, `platform_ai_settings`,
+- Migration `188-ai-providers.sql`: `platform_ai_accounts`, `platform_ai_models`, `platform_ai_settings`,
   `platform_ai_sign_ins`, `workspace_ai_routing`, `workspace_ai_feature_routing`, `operator_ai_routing()`, effort and
   priority columns, `ai_usage.platform_account_id`/`provider`, `ai_calibrations.platform_account_id`/`effort`.
 - `src/ai/linked/providers.ts`, `gateways.ts`, `cli.ts`, `accounts.ts`, `credentials.ts`, `opencode.ts`.
