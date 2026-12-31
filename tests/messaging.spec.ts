@@ -9,6 +9,7 @@ import { scoped } from '../src/db';
 import { credentialsFor, integrations } from '../src/integrations';
 import { runJobs } from '../src/jobs';
 import { follow, present, type LiveUpdate } from '../src/live';
+import { queueReply } from '../src/outbox';
 import { reportFilters } from '../src/reports/filters';
 import { overview } from '../src/reports/overview';
 import { acknowledge } from '../src/routing';
@@ -564,4 +565,36 @@ test('B · outside addresses cannot make this server call its own network', asyn
     'file:///etc/passwd',
   ])
     await expect(download(address, { maximum: 10 }), address).rejects.toThrow();
+});
+
+test('C3 · a person, never the app, can answer Instagram for seven days once Meta has allowed it', async () => {
+  const at = await shop('Seven day shop');
+  await at.deliver((await at.says('Hi')).event);
+  await asOwner(`update channels set kind='instagram' where workspace_id=$1`, [at.workspace]);
+  const writtenAgo = (age: string) =>
+    asOwner(
+      `update messages set created_at=now()-$2::interval where workspace_id=$1 and direction='incoming'`,
+      [at.workspace, age],
+    );
+  await writtenAgo('25 hours');
+  await expect(reply(at, 'Too late')).rejects.toMatchObject({ code: 'windowClosed' });
+  process.env.CRM_META_HUMAN_AGENT = 'on';
+  try {
+    await reply(at, 'Sorry for the wait');
+    await work();
+    expect(sentTimes('Sorry for the wait')).toBe(1);
+    const { conversation } = await only(at);
+    const { id } = await scoped('', at.workspace, async (tx) => ({
+      id: await queueReply(tx, at.workspace, conversation.id, 'Written by the app'),
+    }));
+    await asOwner(`update jobs set run_at=now() where workspace_id=$1 and kind='message.send'`, [
+      at.workspace,
+    ]);
+    await work();
+    expect(await state(at, id)).toEqual({ state: 'failed', failure: 'windowClosed' });
+    await writtenAgo('8 days');
+    await expect(reply(at, 'Far too late')).rejects.toMatchObject({ code: 'windowClosed' });
+  } finally {
+    delete process.env.CRM_META_HUMAN_AGENT;
+  }
 });

@@ -66,6 +66,8 @@ export function metaGraph(env: Env = process.env) {
   if (own && env.NODE_ENV !== 'production' && new URL(own).hostname === '127.0.0.1') return own;
   return `https://graph.facebook.com/${graphVersion}`;
 }
+/** Meta lets a person answer Messenger and Instagram for seven days, once it has approved the app for that. */
+export const humanAgent = (env: Env = process.env) => env.CRM_META_HUMAN_AGENT === 'on';
 /** Telegram's API. Development may point it at a stand-in on this computer. */
 export function telegramApi(env: Env = process.env) {
   const own = env.CRM_TELEGRAM_API;

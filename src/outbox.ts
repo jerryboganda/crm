@@ -4,7 +4,7 @@ import { audit, membership, requireConversation, requireOwnChat, worksInbox } fr
 import { messagesOf } from './channel-files.ts';
 import type { ChannelKind } from './channels.ts';
 import { spendingStops } from './charges/tally.ts';
-import { chatwootServer } from './config.ts';
+import { chatwootServer, humanAgent } from './config.ts';
 import { Chatwoot, ChatwootError, type WireMessage } from './chatwoot.ts';
 import { scoped, type Transaction } from './db.ts';
 import { letterFor } from './email.ts';
@@ -32,10 +32,18 @@ export const replyHours: Partial<Record<ChannelKind, number>> = {
   tiktok: 48,
 };
 export const windowed = Object.keys(replyHours);
-/** The hours of channel `h` in SQL. */
-export const replyWindow = `make_interval(hours=>case h.kind ${Object.entries(replyHours)
-  .map(([kind, hours]) => `when '${kind}' then ${hours}`)
-  .join(' ')} end)`;
+const windowOf = (hours: Partial<Record<ChannelKind, number>>) =>
+  `make_interval(hours=>case h.kind ${Object.entries(hours)
+    .map(([kind, after]) => `when '${kind}' then ${after}`)
+    .join(' ')} end)`;
+/** The hours of channel `h` in SQL, for anything the app writes by itself. */
+export const replyWindow = windowOf(replyHours);
+/** The same for a person. Meta allows seven days on Messenger and Instagram to people only, never to the agent. */
+export const staffWindow = () =>
+  windowOf(humanAgent() ? { ...replyHours, instagram: 168, messenger: 168 } : replyHours);
+/** Written by the app, so the longer time a person has does not count for it. */
+const byItself = ({ automated, outreach_id }: { automated: boolean; outreach_id: string | null }) =>
+  automated || !!outreach_id;
 
 /** How long an automatic reply waits for the next one, so that both can go as one message and cost once. */
 const joinSeconds = 4;
@@ -60,6 +68,7 @@ type Outgoing = {
   returned: boolean;
   /** Written by the agent and read by nobody. */
   alone: boolean;
+  automated: boolean;
   introduces: boolean;
   /** The customer's message that the agent answers with it. */
   answers_id: string | null;
@@ -77,7 +86,7 @@ const outgoing = async (tx: Transaction, id: string) => {
   return (
     await tx.query<Outgoing>(
       `select m.id,m.conversation_id,m.external_id::text,m.text,m.direction,m.state,m.attempted_at,m.failure,m.outreach_id,m.template,
-         m.by_ai and m.automated alone,m.introduces,m.answers_id,
+         m.by_ai and m.automated alone,m.automated,m.introduces,m.answers_id,
          c.external_id::text chat,i.external_id account,h.kind,
          coalesce(h.archived_at is null and i.status='active',false) live,
          coalesce(m.email ? 'returned',false) returned
@@ -170,6 +179,18 @@ const callNext = (workspace: string, id: string) =>
     ),
   );
 
+/** With the seven days on, the message server would mark a late automatic message as written by a person. */
+async function lateForItself(tx: Transaction, message: Outgoing) {
+  if (!humanAgent() || !byItself(message) || !['instagram', 'messenger'].includes(message.kind ?? ''))
+    return null;
+  const { rows } = await tx.query(
+    `select 1 from messages where conversation_id=$1 and direction='incoming'
+       and created_at>now()-make_interval(hours=>$2) limit 1`,
+    [message.conversation_id, replyHours[message.kind!]],
+  );
+  return rows.length ? null : 'windowClosed';
+}
+
 type Allowed = (workspace: string, message: string) => Promise<boolean>;
 export async function sendMessage(job: Job, allowed: Allowed) {
   if ((await deliver(job, allowed)) !== 'waits') await callNext(job.workspace_id, job.subject);
@@ -236,7 +257,8 @@ async function deliver(job: Job, allowed: Allowed): Promise<'waits' | void> {
               id,
               files.map((file) => file.id),
             )) ??
-            (message.answers_id && (await agentStops(tx, workspace, message))));
+            (message.answers_id && (await agentStops(tx, workspace, message))) ??
+            (await lateForItself(tx, message)));
       const { rows } = await tx.query<{ text: string }>(
         held
           ? "update messages set state='failed',failure=$2 where id=$1 and state in ('queued','sending') returning text"
@@ -405,11 +427,16 @@ export const canSend = `(h.id is not null and h.archived_at is null and exists (
 
 /** Refuses before anything is stored when the channel cannot carry this reply. Answers with the app the customer uses, or
  * null for a chat without a channel. */
-export async function requireOpenChannel(tx: Transaction, conversation: string, template = false) {
+export async function requireOpenChannel(
+  tx: Transaction,
+  conversation: string,
+  template = false,
+  person = false,
+) {
   const { rows } = await tx.query<{ live: boolean; kind: ChannelKind; open: boolean }>(
     `select ${canSend} live,coalesce(c.surface,h.kind) kind,
        exists (select 1 from messages m where m.conversation_id=c.id and m.direction='incoming'
-         and m.created_at>now()-${replyWindow}) open
+         and m.created_at>now()-${person ? staffWindow() : replyWindow}) open
      from conversations c join channels h on (h.workspace_id,h.id)=(c.workspace_id,c.channel_id) where c.id=$1`,
     [conversation],
   );
@@ -496,7 +523,7 @@ export async function resolveDelivery(
   if (step === 'check') await enqueue(tx, workspace, 'message.check', id);
   else if (step === 'arrived') await tx.query("update messages set state='sent' where id=$1", [id]);
   else {
-    await requireOpenChannel(tx, message.conversation_id, !!message.template);
+    await requireOpenChannel(tx, message.conversation_id, !!message.template, !byItself(message));
     await requireTemplate(tx, message);
     const files = await filesOf(tx, id);
     if (cutShort(message, files)) throw new ClientError(409, 'writeAgain');

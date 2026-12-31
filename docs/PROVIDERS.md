@@ -244,6 +244,18 @@ Automatic emails to customers leave through the message server, and the pinned v
 
 ### Approved WhatsApp templates
 
+### Seven days for staff on Messenger and Instagram
+
+Meta lets a person, never an automatic reply, answer for seven days after the customer last wrote, once it has approved the
+app for **Human Agent**. After that approval, and not before (Meta refuses the sends), switch both halves on:
+
+```sh
+echo CRM_META_HUMAN_AGENT=on >> env/app.env
+./do.sh production exec chat bundle exec rails runner "%w[MESSENGER INSTAGRAM].each { |c| InstallationConfig.find_or_initialize_by(name: \"ENABLE_#{c}_CHANNEL_HUMAN_AGENT\").update!(value: true) }; GlobalConfig.clear_cache"
+```
+
+Then `./do.sh production up -d app worker` so the app reads the setting. Follow-ups, broadcasts and the agent keep the 24-hour limit.
+
 WhatsApp accepts free text only within 24 hours of the customer's last message. After that it needs a template the business has had approved.
 
 - The business writes and submits templates in WhatsApp Manager. This app never creates one.

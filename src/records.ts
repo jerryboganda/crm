@@ -16,7 +16,7 @@ import type { ChannelKind } from './channels.ts';
 import { type MailFields, mailIn, ownAddresses, type ShownMail, shownMail } from './email.ts';
 import { ClientError, uuid } from './http.ts';
 import type { MessageContext } from './meta-messages.ts';
-import { canSend, replyWindow, windowed } from './outbox.ts';
+import { canSend, staffWindow, windowed } from './outbox.ts';
 import { type Account, accountsOf } from './accounts.ts';
 import { inCase } from './case-hold.ts';
 import { casesOf } from './cases.ts';
@@ -520,7 +520,7 @@ export function readConversation(actor: string, workspace: string, id: string, b
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.resolved_by)) resolved_by,
              (select s.name from memberships s where (s.workspace_id,s.user_id)=(c.workspace_id,c.outreach_held_by)) held_by,
              case when h.kind=any($2::text[]) then coalesce((select max(i.created_at) from messages i
-               where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+${replyWindow} end window_until,
+               where i.conversation_id=c.id and i.direction='incoming'),to_timestamp(0))+${staffWindow()} end window_until,
              case when c.surface='instagram' then '@'||h.linked_name else h.address end account,c.surface,
              coalesce(h.kind='whatsapp' and c.person_key like 'phone:%' and h.address !~ '^[+]?(1|20|84|234)'
                and exists (select 1 from call_lines l where l.channel_id=c.channel_id and l.state='on'),false) callable

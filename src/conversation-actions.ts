@@ -289,7 +289,7 @@ async function reply(tx: Transaction, workspace: string, actor: string, action: 
     await audit(tx, workspace, actor, 'note', id);
     return { id };
   }
-  const channel = await requireOpenChannel(tx, conversation);
+  const channel = await requireOpenChannel(tx, conversation, false, true);
   const files = await chosenFiles(tx, actor, action);
   const refused = files.map((file) => refusalOf(channel, file)).find(Boolean);
   if (refused) throw new ClientError(409, refused);
