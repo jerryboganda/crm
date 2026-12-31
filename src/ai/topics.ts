@@ -4,7 +4,8 @@ import { scoped, type Transaction } from '../db.ts';
 import { ClientError, uuid } from '../http.ts';
 import { type Topic, topicFields } from './agent.ts';
 import { namesIn } from './drafts.ts';
-import { agentMode, featureRow, featureUsability } from './features.ts';
+import { agentMode, featureNow, featureRow, featureUsability } from './features.ts';
+import { effectivePool } from './platform/routing.ts';
 import { faultIn } from './greeting.ts';
 import { holdBack, type Mode } from './mode.ts';
 import { redact } from './text.ts';
@@ -133,30 +134,21 @@ async function notReady(tx: Transaction) {
 }
 /** Whether the pool behind the agent reply feature can reach a model now, whatever the on/off switch says. */
 const isConnected = async (tx: Transaction) => {
-  const row = await featureRow(tx, 'agent_reply');
-  if (row.source === 'provision')
-    return (
-      (await tx.query("select 1 from ai_services where purpose='text' and removed_at is null")).rows.length >
-      0
-    );
-  return (
-    (
-      await tx.query(
-        `select 1 from linked_accounts a join linked_account_models m
-         on (m.workspace_id,m.account_id)=(a.workspace_id,a.id)
-       where a.provider=$1 and a.status='active' and a.paused_at is null and a.secret is not null and m.model_id=$2`,
-        [row.source, row.model_id],
-      )
-    ).rows.length > 0
-  );
+  const now = await featureNow(tx, 'agent_reply');
+  if (now.enabled) return now.usable;
+  // The platform pool is only in force with a route; the client's own row may simply be off until a switch turns it on.
+  if ((await effectivePool(tx)) === 'platform') return false;
+  return (await featureUsability(tx, { ...(await featureRow(tx, 'agent_reply')), enabled: true })).usable;
 };
 
 const poolPaused = async (tx: Transaction) => {
-  const row = await featureRow(tx, 'agent_reply');
-  if (row.source === 'provision')
-    return !!(await tx.query<{ paused_at: Date | null }>('select paused_at from ai_settings')).rows[0]
-      ?.paused_at;
-  return (await featureUsability(tx, { ...row, enabled: true })).reason === 'aiPaused';
+  const now = await featureNow(tx, 'agent_reply');
+  if (now.enabled) return now.reason === 'aiPaused';
+  if ((await effectivePool(tx)) === 'platform') return false;
+  return (
+    (await featureUsability(tx, { ...(await featureRow(tx, 'agent_reply')), enabled: true })).reason ===
+    'aiPaused'
+  );
 };
 
 async function read(tx: Transaction): Promise<Omit<AgentTopics, 'mayEdit'>> {

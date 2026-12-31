@@ -299,6 +299,15 @@ Built from Meta's own pages on the [Conversions API](https://developers.facebook
 
 This stays unproven until one real dataset has shown it. The steps are in [OPERATIONS.md](OPERATIONS.md#sales-reported-to-meta). The token needs `whatsapp_business_manage_events` for WhatsApp, `page_events` for Messenger and `instagram_manage_events` for Instagram.
 
+## Linked AI providers (platform pool and client pool)
+
+Since 31 December 2026 the service console has **AI providers** at `/operator/ai`: the operator connects Claude Code,
+ChatGPT Codex, OpenCode, Cline and Kilo Code, each by its official CLI sign-in and by API key or gateway token, sets a
+platform default (provider, model, reasoning effort), and chooses for every client whether the platform pool or the
+client's own accounts serve them. The platform pool counts against the client's plan and caps and is read-only to the
+client; the client's own pool is managed entirely by the client in Settings → AI. See [AI providers](AI_PROVIDERS.md)
+for the routes, the helper container, the fallback chain, the terms of each provider and what stays unverified live.
+
 ## Linked AI accounts (OpenCode)
 
 Under **Settings → AI**, an owner or deputy can link the business's own OpenCode Console account: one account

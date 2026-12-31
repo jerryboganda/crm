@@ -6,7 +6,7 @@ import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { useEffect, useRef, useState } from 'react';
 import type { FeatureId } from '../../src/ai/features';
 import type { Operation } from '../../src/ai/gateway';
-import type { LinkedOverview } from '../../src/ai/linked/accounts';
+import type { AccountView, LinkedOverview, ProviderView } from '../../src/ai/linked/accounts';
 import type { AiOverview, AiService } from '../../src/ai/settings';
 import type { en } from '../language';
 import { useRecord } from './data';
@@ -29,6 +29,32 @@ type Purpose = AiService['purpose'];
 type SignedIn = { signIn: string; models: string[] | null };
 const path = '/api/ai';
 const linkedPath = '/api/ai/linked';
+
+type Effort = 'off' | 'low' | 'medium' | 'high' | 'max';
+const effortLevels: Effort[] = ['off', 'low', 'medium', 'high', 'max'];
+const effortWord: Record<Effort, Label> = {
+  off: 'aiEffortOff',
+  low: 'aiEffortLow',
+  medium: 'aiEffortMedium',
+  high: 'aiEffortHigh',
+  max: 'aiEffortMax',
+};
+const providerNames: Record<string, string> = {
+  opencode: 'OpenCode',
+  'claude-code': 'Claude Code',
+  codex: 'ChatGPT Codex',
+  cline: 'Cline',
+  kilo: 'Kilo Code',
+};
+const providerName = (id: string, provision: string) =>
+  providerNames[id] ?? (id === 'provision' ? provision : id);
+const keyNames: Record<string, string> = {
+  opencode: 'OpenCode Console API key',
+  'claude-code': 'Anthropic API key',
+  codex: 'OpenAI API key',
+  cline: 'Cline API key',
+  kilo: 'Kilo Gateway personal access token',
+};
 
 const purposes: Record<Purpose, [name: Label, help: Label]> = {
   text: ['aiText', 'aiTextHelp'],
@@ -61,13 +87,14 @@ export function AiHelp() {
   const { value, error, retry } = useRecord<AiOverview>(path);
   const linked = useRecord<LinkedOverview>(linkedPath);
   const back = useSignedIn();
+  const locked = !!linked.value?.locked;
   return (
     <Page title={t.aiTitle} note={t.aiHelp}>
       {error && <LoadFault label={t.aiLoadError} onRetry={retry} />}
       {!value && !error && <Skeleton rows={2} label={t.loading} />}
       {value && <Standing overview={value} linked={linked.value} />}
       {linked.error && !linked.value && !error && <LoadFault label={t.aiLoadError} onRetry={linked.retry} />}
-      {linked.value && (
+      {linked.value && !locked && (
         <FeatureRouting
           value={linked.value}
           provided={{
@@ -76,39 +103,109 @@ export function AiHelp() {
           }}
         />
       )}
+      {linked.value && locked && <ManagedAi value={linked.value} />}
       {!linked.value && !linked.error && value && <Skeleton rows={6} label={t.loading} />}
       {/* Both answer one question, where the AI runs, so the link from the top leads here. */}
-      <div id="ai-services" className="stack">
-        {value && (
-          <section className="panel stack" aria-label={t.aiYourProviders}>
-            <div className="stack tight">
-              <PanelHead icon="plug" title={t.aiYourProviders} />
-              <p className="muted">{t.aiYourProvidersHelp}</p>
-            </div>
-            {(['text', 'speech', 'backup'] as const)
-              .filter(
-                (purpose) => purpose !== 'backup' || value.services.some((one) => one.purpose === 'text'),
-              )
-              .map((purpose) => (
-                <ServiceFor
-                  key={purpose}
-                  purpose={purpose}
-                  overview={value}
-                  signedIn={back?.purpose === purpose ? back : undefined}
-                />
-              ))}
-          </section>
-        )}
-        {linked.value && <LinkedAccounts value={linked.value} />}
-      </div>
-      {value && value.services.length > 0 && (
+      {!locked && (
+        <div id="ai-services" className="stack">
+          {value && (
+            <section className="panel stack" aria-label={t.aiYourProviders}>
+              <div className="stack tight">
+                <PanelHead icon="plug" title={t.aiYourProviders} />
+                <p className="muted">{t.aiYourProvidersHelp}</p>
+              </div>
+              {(['text', 'speech', 'backup'] as const)
+                .filter(
+                  (purpose) => purpose !== 'backup' || value.services.some((one) => one.purpose === 'text'),
+                )
+                .map((purpose) => (
+                  <ServiceFor
+                    key={purpose}
+                    purpose={purpose}
+                    overview={value}
+                    signedIn={back?.purpose === purpose ? back : undefined}
+                  />
+                ))}
+            </section>
+          )}
+          {linked.value && <LinkedAccounts value={linked.value} />}
+        </div>
+      )}
+      {value && !locked && value.services.length > 0 && (
         <div className="panel stack">
           {value.used && <Spending overview={value} used={value.used} />}
           <Limits overview={value} />
           <SpendingTable overview={value} />
         </div>
       )}
+      {value && locked && (
+        <div className="panel stack">
+          {value.used && <Spending overview={value} used={value.used} />}
+          <SpendingTable overview={value} />
+        </div>
+      )}
     </Page>
+  );
+}
+
+/** While the operator's platform pool serves this business, the page shows what runs each feature and nothing to edit. */
+function ManagedAi({ value }: { value: LinkedOverview }) {
+  const t = useText();
+  const fault = useFault();
+  const rows = value.features;
+  const stateOf = (row: LinkedOverview['features'][number]) => {
+    if (!row.enabled) return t.flowOff;
+    if (row.usable) return t.isConnected;
+    return row.reason ? fault(row.reason) : t.aiNotSet;
+  };
+  return (
+    <section className="panel stack" aria-label={t.aiManagedTitle}>
+      <div className="stack tight">
+        <PanelHead icon="lock" title={t.aiManagedTitle} />
+        <p className="muted">{t.aiManagedNote}</p>
+        <p className="small muted">{t.aiManagedLockNote}</p>
+      </div>
+      <div className="panel-part stack" role="group" aria-label={t.aiManagedFeatures}>
+        <h3>{t.aiManagedFeatures}</h3>
+        <NumberTable role="region" aria-label={t.aiManagedFeatures}>
+          <table className="numbers">
+            <thead>
+              <tr>
+                {[
+                  t.aiManagedFeature,
+                  t.aiManagedProvider,
+                  t.aiManagedModel,
+                  t.aiManagedReasoning,
+                  t.aiFeatUse,
+                ].map((heading, at) => (
+                  <th scope="col" key={at === 4 ? 'use' : heading}>
+                    {at === 4 ? t.aiState : heading}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => {
+                const [nameKey] = featureLabels[row.feature];
+                const effort =
+                  row.effort === null ? t.aiReasoningDefault : t[effortWord[row.effort] as Label];
+                return (
+                  <tr key={row.feature}>
+                    <th scope="row">{t[nameKey]}</th>
+                    <td>{providerName(row.source, t.aiSourceProvision)}</td>
+                    <td>
+                      <bdi>{row.model ?? t.aiManagedNoRoute}</bdi>
+                    </td>
+                    <td>{row.model ? effort : ''}</td>
+                    <td>{stateOf(row)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </NumberTable>
+      </div>
+    </section>
   );
 }
 
@@ -155,17 +252,26 @@ function Standing({
   const t = useText();
   const { busy, run } = useWorkspace();
   const send = useSend();
-  const anyService = services.length > 0 || !!linked?.account;
+  const locked = !!linked?.locked;
+  const anyService =
+    services.length > 0 || (linked?.accounts ?? []).some((one) => one.status !== 'disconnected') || locked;
   const switched = linked?.features.filter((row) => row.enabled && gatedFeatures.includes(row.feature)) ?? [];
+  const paused = locked
+    ? (linked?.features ?? []).some((row) => row.enabled && row.reason === 'aiPaused')
+    : settings.paused;
   const working = settings.drafts || settings.voice || settings.checks !== 'off' || switched.length > 0;
-  const on = anyService && working && !settings.paused;
-  const [title, help] = !anyService
-    ? [t.aiNone, t.aiNoneHelp]
-    : settings.paused
+  const on = anyService && working && !paused;
+  const [title, help] = locked
+    ? paused
       ? [t.aiStopped, t.aiStoppedHelp]
-      : working
-        ? [t.aiRunning, null]
-        : [t.aiIdle, t.aiIdleHelp];
+      : [t.aiManagedTitle, t.aiManagedNote]
+    : !anyService
+      ? [t.aiNone, t.aiNoneHelp]
+      : settings.paused
+        ? [t.aiStopped, t.aiStoppedHelp]
+        : working
+          ? [t.aiRunning, null]
+          : [t.aiIdle, t.aiIdleHelp];
   return (
     <section className="flow-state" data-on={on ? '' : undefined} aria-live="polite">
       <div>
@@ -177,7 +283,7 @@ function Standing({
           {t.aiConnectFirst}
         </a>
       )}
-      {mayEdit && anyService && (working || settings.paused) && (
+      {mayEdit && !locked && anyService && (working || settings.paused) && (
         <button
           className={settings.paused ? 'primary' : 'quiet'}
           disabled={busy}
@@ -605,12 +711,62 @@ function Limits({ overview: { settings, mayEdit } }: { overview: AiOverview }) {
 
 function LinkedAccounts({ value }: { value: LinkedOverview }) {
   const t = useText();
+  const { active } = useWorkspace();
+  const { money } = useFormats(active.time_zone);
+  const { usage, meters } = value;
+  const spent = usage?.reduce((sum, row) => sum + row.cost, 0) ?? 0;
+  const amount =
+    spent > 0 && spent < 0.01
+      ? fill(t.aiCostTiny, { amount: money(1, 'USD') })
+      : money(Math.round(spent * 100), 'USD');
+  const anyAccount = value.providers.some((provider) => provider.accounts.length > 0);
+  return (
+    <section className="panel stack" aria-label={t.aiLinkedTitle}>
+      <div className="stack tight">
+        <PanelHead icon="link" title={t.aiLinkedTitle} />
+        <p className="muted">{t.aiProvidersNote}</p>
+      </div>
+      {!anyAccount && <p className="muted">{t.aiLinkedNone}</p>}
+      {value.providers.map((provider) => (
+        <ProviderCard
+          key={provider.id}
+          provider={provider}
+          mayEdit={value.mayEdit}
+          meters={provider.id === 'opencode' ? meters : null}
+        />
+      ))}
+      {usage && <p className="small">{fill(t.aiLinkedSpend, { amount })}</p>}
+    </section>
+  );
+}
+
+/** One provider's card: its accounts, the ways to add another, and for OpenCode its Go meters. */
+function ProviderCard({
+  provider,
+  mayEdit,
+  meters,
+}: {
+  provider: ProviderView;
+  mayEdit: boolean;
+  meters: LinkedOverview['meters'];
+}) {
+  const t = useText();
   const { active, busy, run, fail, ask, post, cache, refresh, notify } = useWorkspace();
-  const { date, count, money } = useFormats(active.time_zone);
+  const { date, count } = useFormats(active.time_zone);
   const send = useSendLinked();
-  const [pending, setPending] = useState<{ state: string; url: string; code: string; expiresAt: number }>();
+  const [pending, setPending] = useState<{
+    state: string;
+    url: string;
+    code: string;
+    input: 'code' | 'none';
+    expiresAt: number;
+  }>();
   const [key, setKey] = useState('');
-  const { account, mayEdit, meters, usage } = value;
+  const [loginCode, setLoginCode] = useState('');
+  const name = provider.name;
+  const isOpenCode = provider.id === 'opencode';
+  const activeAccounts = provider.accounts.filter((one) => one.status === 'active');
+  const canSignIn = isOpenCode || provider.cliAvailable;
 
   useEffect(() => {
     if (!pending) return;
@@ -650,189 +806,340 @@ function LinkedAccounts({ value }: { value: LinkedOverview }) {
 
   const signIn = () =>
     run(async () => {
-      const started = await post(linkedPath, { action: 'start' });
+      const started = await post(linkedPath, { action: 'start', provider: provider.id });
       setPending({
         state: started.state,
         url: started.url,
-        code: started.code,
-        expiresAt: Date.now() + started.expiresIn * 1000,
+        code: started.code ?? '',
+        input: started.input === 'code' ? 'code' : 'none',
+        expiresAt: Date.now() + Number(started.expiresIn ?? 600) * 1000,
       });
     });
-  const spent = usage?.reduce((sum, row) => sum + row.cost, 0) ?? 0;
-  const amount =
-    spent > 0 && spent < 0.01
-      ? fill(t.aiCostTiny, { amount: money(1, 'USD') })
-      : money(Math.round(spent * 100), 'USD');
 
-  const connect = (
-    <div className="stack">
-      <div className="row">
-        <button type="button" className="quiet" disabled={busy || !!pending} onClick={() => void signIn()}>
-          {t.aiLinkSignIn}
+  const keyForm = (
+    <form
+      className="stack tight"
+      autoComplete="off"
+      onSubmit={(event) => {
+        event.preventDefault();
+        const field = key.trim();
+        const form = event.currentTarget;
+        if (!field) return;
+        void run(async () => {
+          await send({ action: 'key', provider: provider.id, key: field }, 'aiLinkConnected');
+          setKey('');
+          form.reset();
+        });
+      }}
+    >
+      <label>
+        {isOpenCode ? t.aiLinkKey : t.aiKeyLabel}
+        <input
+          type="password"
+          dir="ltr"
+          autoComplete="new-password"
+          required
+          minLength={8}
+          maxLength={2000}
+          value={key}
+          onChange={(event) => setKey(event.target.value)}
+        />
+        <span className="hint">{isOpenCode ? t.aiLinkKeyHelp : t.aiKeyHelp}</span>
+      </label>
+      <div>
+        <button className="quiet" disabled={busy || !key.trim()}>
+          {isOpenCode ? t.aiLinkKeyButton : t.aiUseKeyButton}
         </button>
-        <span className="small muted">{t.aiLinkSignInHelp}</span>
       </div>
-      <form
-        className="stack tight"
-        autoComplete="off"
-        onSubmit={(event) => {
-          event.preventDefault();
-          const field = key.trim();
-          const form = event.currentTarget;
-          if (!field) return;
-          void run(async () => {
-            await send({ action: 'key', key: field }, 'aiLinkConnected');
-            setKey('');
-            form.reset();
-          });
-        }}
-      >
-        <label>
-          {t.aiLinkKey}
-          <input
-            type="password"
-            dir="ltr"
-            autoComplete="new-password"
-            required
-            minLength={8}
-            maxLength={2000}
-            value={key}
-            onChange={(event) => setKey(event.target.value)}
-          />
-          <span className="hint">{t.aiLinkKeyHelp}</span>
-        </label>
-        <div>
-          <button className="quiet" disabled={busy || !key.trim()}>
-            {t.aiLinkKeyButton}
-          </button>
-        </div>
-      </form>
+    </form>
+  );
+
+  const signInBox = (
+    <div className="row">
+      <button type="button" className="quiet" disabled={busy || !!pending} onClick={() => void signIn()}>
+        {isOpenCode ? t.aiLinkSignIn : fill(t.aiSignInWith, { name })}
+      </button>
+      <span className="small muted">
+        {isOpenCode ? t.aiLinkSignInHelp : fill(t.aiSignInHelpCli, { name })}
+      </span>
     </div>
   );
 
-  return (
-    <section className="panel stack" aria-label={t.aiLinkedTitle}>
-      <div className="stack tight">
-        <PanelHead icon="link" title={t.aiLinkedTitle}>
+  const connect = (
+    <div className="stack">
+      {canSignIn ? (
+        signInBox
+      ) : provider.methods.includes('cli') ? (
+        <p className="small muted">{t.aiCliMissing}</p>
+      ) : null}
+      {keyForm}
+    </div>
+  );
+
+  const pendingBox = pending && (
+    <div className="stack tight" role="status" aria-live="polite">
+      <p>{isOpenCode ? t.aiLinkPending : fill(t.aiSignInHelpCli, { name })}</p>
+      <p>
+        <a href={pending.url} target="_blank" rel="noreferrer">
+          {isOpenCode ? t.aiLinkOpen : pending.url}
+        </a>
+      </p>
+      {pending.code && (
+        <p className="small">
+          {isOpenCode ? null : `${t.aiLoginCodeLabel} `}
+          <bdi dir="ltr">{pending.code}</bdi>
+        </p>
+      )}
+      {pending.input === 'code' && (
+        <form
+          className="stack tight"
+          autoComplete="off"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const given = loginCode.trim();
+            if (!given) return;
+            void run(async () => {
+              await post(linkedPath, { action: 'complete', state: pending.state, code: given });
+              setLoginCode('');
+            });
+          }}
+        >
+          <label>
+            {t.aiLoginCodeField}
+            <input
+              dir="ltr"
+              value={loginCode}
+              onChange={(event) => setLoginCode(event.target.value)}
+              required
+            />
+          </label>
+          <div>
+            <button className="quiet" disabled={busy || !loginCode.trim()}>
+              {t.aiLoginCodeButton}
+            </button>
+          </div>
+        </form>
+      )}
+      <p className="small muted">{isOpenCode ? t.aiLinkPending : t.aiSignInWaiting}</p>
+      <div>
+        <button type="button" className="quiet" onClick={() => setPending(undefined)}>
+          {t.aiLinkCancel}
+        </button>
+      </div>
+    </div>
+  );
+
+  if (isOpenCode) {
+    const account = provider.accounts[0];
+    return (
+      <section className="panel-part stack" aria-label={name}>
+        <div className="pair-line">
+          <h3>{name}</h3>
           {account?.status === 'active' && (
             <State tone={account.paused ? 'off' : 'good'}>
               {t[account.paused ? 'flowOff' : 'isConnected']}
             </State>
           )}
           {account?.status === 'needs_reconnect' && <State tone="bad">{t.needsYou}</State>}
-        </PanelHead>
-        <p className="muted">{t.aiLinkedNote}</p>
-      </div>
-      {pending && (
-        <div className="stack tight" role="status" aria-live="polite">
-          <p>{t.aiLinkPending}</p>
-          <p>
-            <a href={pending.url} target="_blank" rel="noreferrer">
-              {t.aiLinkOpen}
-            </a>
-          </p>
-          <p className="small">
-            <bdi>{pending.code}</bdi>
-          </p>
-          <div>
-            <button type="button" className="quiet" onClick={() => setPending(undefined)}>
-              {t.aiLinkCancel}
-            </button>
-          </div>
         </div>
-      )}
-      {account && account.status !== 'disconnected' ? (
-        <div className="stack tight">
-          <p>
-            <strong>{account.label || t.aiLinkedAccount}</strong>,{' '}
-            {account.kind === 'oauth' ? t.aiLinkedSignedIn : fill(t.aiKeyEnds, { hint: account.keyHint })}
-          </p>
-          {account.status === 'active' && !account.paused && (
-            <p className="small muted">{fill(t.aiLinkedSince, { time: date(account.connectedAt) })}</p>
-          )}
-          {account.status === 'needs_reconnect' && (
-            <p className="notice warning">{t.aiLinkedNeedsReconnect}</p>
-          )}
-          {account.paused && <p className="notice warning">{t.aiLinkedPaused}</p>}
-          {mayEdit && (
-            <div className="actions">
-              {account.status === 'active' && (
+        {pendingBox}
+        {account && account.status !== 'disconnected' ? (
+          <div className="stack tight">
+            <p>
+              <strong>{account.label || t.aiLinkedAccount}</strong>,{' '}
+              {account.kind === 'oauth' || account.kind === 'cli'
+                ? t.aiLinkedSignedIn
+                : fill(t.aiKeyEnds, { hint: account.keyHint })}
+            </p>
+            {account.status === 'active' && !account.paused && (
+              <p className="small muted">{fill(t.aiLinkedSince, { time: date(account.connectedAt) })}</p>
+            )}
+            {account.status === 'needs_reconnect' && (
+              <p className="notice warning">{t.aiLinkedNeedsReconnect}</p>
+            )}
+            {account.paused && <p className="notice warning">{t.aiLinkedPaused}</p>}
+            {mayEdit && (
+              <div className="actions">
+                {account.status === 'active' && (
+                  <button
+                    type="button"
+                    className="quiet"
+                    disabled={busy}
+                    onClick={() =>
+                      void run(() => send({ action: 'pause', id: account.id, paused: !account.paused }))
+                    }
+                  >
+                    <Icon name={account.paused ? 'play' : 'pause'} size={20} />
+                    {account.paused ? t.aiLinkedResume : t.aiLinkedPause}
+                  </button>
+                )}
+                {account.status === 'active' && (
+                  <button
+                    type="button"
+                    className="quiet"
+                    disabled={busy}
+                    onClick={() => void run(() => send({ action: 'refresh', id: account.id }))}
+                  >
+                    <Icon name="refresh" size={20} />
+                    {t.aiLinkedRefresh}
+                  </button>
+                )}
+                {!pending && (
+                  <Fold icon="key" label={t.aiLinkedReplace}>
+                    {connect}
+                  </Fold>
+                )}
                 <button
                   type="button"
-                  className="quiet"
+                  className="danger at-end"
                   disabled={busy}
-                  onClick={() => void run(() => send({ action: 'pause', paused: !account.paused }))}
+                  onClick={() =>
+                    void ask({
+                      title: name,
+                      detail: t.aiLinkedDisconnectConfirm,
+                      confirm: t.disconnect,
+                    }).then((agreed) => {
+                      if (agreed) void run(() => send({ action: 'disconnect', id: account.id }));
+                    })
+                  }
                 >
-                  <Icon name={account.paused ? 'play' : 'pause'} size={20} />
-                  {account.paused ? t.aiLinkedResume : t.aiLinkedPause}
+                  {t.disconnect}
                 </button>
-              )}
-              {account.status === 'active' && (
-                <button
-                  type="button"
-                  className="quiet"
-                  disabled={busy}
-                  onClick={() => void run(() => send({ action: 'refresh' }))}
-                >
-                  <Icon name="refresh" size={20} />
-                  {t.aiLinkedRefresh}
-                </button>
-              )}
-              {!pending && (
-                <Fold icon="key" label={t.aiLinkedReplace}>
-                  {connect}
-                </Fold>
-              )}
+              </div>
+            )}
+          </div>
+        ) : (
+          <div className="stack">
+            {account?.status === 'disconnected' && <p className="muted">{t.aiLinkedDisconnected}</p>}
+            {mayEdit && !pending && connect}
+          </div>
+        )}
+        {meters && (
+          <div className="panel-part stack">
+            <h3>{t.aiMeters}</h3>
+            {(['rolling', 'weekly', 'monthly'] as const).map((key) => {
+              const meter = meters[key];
+              if (!meter) return null;
+              const meterName = t[meterNames[key]];
+              return (
+                <div className="stack tight" key={key}>
+                  <p className="pair-line small">
+                    <span>
+                      <strong>{meterName}</strong> {count(meter.percent)}%
+                    </span>
+                    {meter.resetsAt && (
+                      <span className="muted">{fill(t.aiMeterResets, { time: date(meter.resetsAt) })}</span>
+                    )}
+                  </p>
+                  <Meter used={meter.percent} limit={100} label={meterName} />
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+    );
+  }
+
+  const accountRow = (account: AccountView, at: number) => (
+    <li className="line line-wraps" key={account.id}>
+      <div className="stack tight line-field">
+        <strong>
+          <bdi>{account.label || name}</bdi>
+        </strong>
+        <span className="small muted">
+          {account.kind === 'cli' ? t.aiAccountSignIn : fill(t.aiKeyEnds, { hint: account.keyHint })}
+          {account.status === 'active' && !account.paused
+            ? ` · ${fill(t.aiLinkedSince, { time: date(account.connectedAt) })}`
+            : ''}
+        </span>
+        <State tone={account.status === 'needs_reconnect' ? 'bad' : account.paused ? 'off' : 'good'}>
+          {account.status === 'needs_reconnect'
+            ? t.aiAccountNeedsReconnect
+            : account.paused
+              ? t.aiPaused
+              : t.isConnected}
+        </State>
+        {account.paused && <p className="small muted">{t.aiAccountPaused}</p>}
+      </div>
+      {mayEdit && (
+        <div className="actions">
+          {activeAccounts.length > 1 && (
+            <>
               <button
                 type="button"
-                className="danger at-end"
-                disabled={busy}
+                className="quiet"
+                disabled={busy || at <= 0}
+                aria-label={`${t.aiMoveUp}: ${account.label || name}`}
+                onClick={() => void run(() => send({ action: 'priority', id: account.id, direction: 'up' }))}
+              >
+                <Icon name="up" size={20} />
+              </button>
+              <button
+                type="button"
+                className="quiet"
+                disabled={busy || at >= activeAccounts.length - 1}
+                aria-label={`${t.aiMoveDown}: ${account.label || name}`}
                 onClick={() =>
-                  void ask({
-                    title: t.aiLinkedTitle,
-                    detail: t.aiLinkedDisconnectConfirm,
-                    confirm: t.disconnect,
-                  }).then((agreed) => {
-                    if (agreed) void run(() => send({ action: 'disconnect' }));
-                  })
+                  void run(() => send({ action: 'priority', id: account.id, direction: 'down' }))
                 }
               >
-                {t.disconnect}
+                <Icon name="down" size={20} />
               </button>
-            </div>
+            </>
           )}
-        </div>
-      ) : (
-        <div className="stack">
-          {account?.status === 'disconnected' && <p className="muted">{t.aiLinkedDisconnected}</p>}
-          {!account && <p className="muted">{t.aiLinkedNone}</p>}
-          {mayEdit && !pending && connect}
+          {account.status === 'active' && (
+            <button
+              type="button"
+              className="quiet"
+              disabled={busy}
+              onClick={() =>
+                void run(() => send({ action: 'pause', id: account.id, paused: !account.paused }))
+              }
+            >
+              {account.paused ? t.plAiResume : t.plAiPause}
+            </button>
+          )}
+          {account.status === 'active' && (
+            <button
+              type="button"
+              className="quiet"
+              disabled={busy}
+              onClick={() => void run(() => send({ action: 'refresh', id: account.id }))}
+            >
+              {t.aiLinkedRefresh}
+            </button>
+          )}
+          <button
+            type="button"
+            className="danger at-end"
+            disabled={busy}
+            onClick={() =>
+              void ask({ title: name, detail: t.aiDisconnectAccountAsk, confirm: t.disconnect }).then(
+                (agreed) => {
+                  if (agreed) void run(() => send({ action: 'disconnect', id: account.id }));
+                },
+              )
+            }
+          >
+            {t.disconnect}
+          </button>
         </div>
       )}
-      {usage && <p className="small">{fill(t.aiLinkedSpend, { amount })}</p>}
-      {meters && (
-        <div className="panel-part stack">
-          <h3>{t.aiMeters}</h3>
-          {(['rolling', 'weekly', 'monthly'] as const).map((key) => {
-            const meter = meters[key];
-            if (!meter) return null;
-            const name = t[meterNames[key]];
-            return (
-              <div className="stack tight" key={key}>
-                <p className="pair-line small">
-                  <span>
-                    <strong>{name}</strong> {count(meter.percent)}%
-                  </span>
-                  {meter.resetsAt && (
-                    <span className="muted">{fill(t.aiMeterResets, { time: date(meter.resetsAt) })}</span>
-                  )}
-                </p>
-                <Meter used={meter.percent} limit={100} label={name} />
-              </div>
-            );
-          })}
-        </div>
-      )}
+    </li>
+  );
+
+  return (
+    <section className="panel-part stack" aria-label={name}>
+      <div className="pair-line">
+        <h3>{name}</h3>
+        {provider.accounts.some((one) => one.status === 'active' && !one.paused) && (
+          <State tone="good">{t.isConnected}</State>
+        )}
+      </div>
+      {pendingBox}
+      {provider.accounts.length > 0 && <ul className="lines">{provider.accounts.map(accountRow)}</ul>}
+      {mayEdit && !pending && connect}
     </section>
   );
 }
@@ -847,6 +1154,7 @@ function FeatureRouting({
   const t = useText();
   const { busy, run } = useWorkspace();
   const send = useSendLinked();
+  const anyAccount = value.providers.some((provider) => provider.accounts.length > 0);
   return (
     <section className="panel stack" aria-label={t.aiFeaturesTitle}>
       <div className="stack tight">
@@ -875,7 +1183,7 @@ function FeatureRouting({
         </div>
       ))}
       {/* Without a linked account there is nothing to fall back from. */}
-      {(value.account || value.fallback) && (
+      {(anyAccount || value.fallback) && (
         <div className="panel-part">
           <label className="is-switch ends-switch">
             <input
@@ -920,36 +1228,52 @@ function FeatureItem({
     enabled: false,
     source: 'provision',
     model: null,
+    effort: null,
     mode: null,
     usable: false,
     reason: null,
   };
   const used = value.usage?.find((one) => one.feature === feature);
-  const offered = value.models.filter((model) => feature !== 'transcribe_voice' || model.audio);
-  const hasModel = row.model !== null && offered.some((model) => model.id === row.model);
-  const accountReady = !!value.account && value.account.status === 'active';
+  const modelsFor = (source: string) =>
+    value.models.filter((one) => one.provider === source && (feature !== 'transcribe_voice' || one.audio));
+  const offered = modelsFor(row.source);
+  const hasModel = row.model !== null && offered.some((one) => one.id === row.model);
+  const accountReady = (id: string) =>
+    value.providers.find((one) => one.id === id)?.accounts.some((one) => one.status === 'active') ?? false;
+  const anyProvider = value.providers.some((one) => one.accounts.length > 0);
   // With one service only there is nothing to choose, and eight menus would each say the same word.
-  const choosable = !tests.includes(feature) && (!!value.account || row.source !== 'provision');
+  const choosable = !tests.includes(feature) && (anyProvider || row.source !== 'provision');
   const save = (
     changes: Partial<{
       enabled: boolean;
       source: string;
       model: string | null;
+      effort: Effort | null;
       mode: 'silent' | 'on' | null;
     }>,
   ) =>
     run(async () => {
       const enabled = changes.enabled ?? row.enabled;
       const source = changes.source ?? row.source;
+      const list = modelsFor(source);
       let model = changes.model !== undefined ? changes.model : row.model;
       if (source === 'provision') model = null;
-      else if (!model || !offered.some((one) => one.id === model)) model = offered[0]?.id ?? null;
+      else if (!model || !list.some((one) => one.id === model)) model = list[0]?.id ?? null;
+      const effort =
+        source === 'provision'
+          ? null
+          : changes.effort !== undefined
+            ? changes.effort
+            : source === row.source
+              ? row.effort
+              : null;
       await send({
         action: 'save',
         feature,
         enabled,
         source,
         model,
+        effort,
         mode:
           feature === 'check_reply'
             ? changes.mode !== undefined
@@ -986,9 +1310,11 @@ function FeatureItem({
                 onChange={(event) => void save({ source: event.target.value })}
               >
                 <option value="provision">{t.aiSourceProvision}</option>
-                <option value="opencode" disabled={!accountReady}>
-                  {t.aiSourceOpenCode}
-                </option>
+                {value.providers.map((provider) => (
+                  <option key={provider.id} value={provider.id} disabled={!accountReady(provider.id)}>
+                    {provider.name}
+                  </option>
+                ))}
               </select>
             </label>
           )}
@@ -1004,7 +1330,29 @@ function FeatureItem({
                 {!hasModel && <option value="">{t.aiModelPick}</option>}
                 {offered.map((model) => (
                   <option key={model.id} value={model.id}>
-                    {model.name} ({t[tiers[model.tier]]}){model.audio ? ` · ${t.aiAudioTag}` : ''}
+                    {model.name}
+                    {tiers[model.tier] ? ` (${t[tiers[model.tier]]})` : ''}
+                    {model.audio ? ` · ${t.aiAudioTag}` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+          {row.source !== 'provision' && (
+            <label>
+              {t.aiReasoning}
+              <select
+                value={row.effort ?? ''}
+                disabled={!value.mayEdit || busy}
+                aria-label={`${t.aiReasoning}: ${name}`}
+                onChange={(event) =>
+                  void save({ effort: event.target.value === '' ? null : (event.target.value as Effort) })
+                }
+              >
+                <option value="">{t.aiReasoningDefault}</option>
+                {effortLevels.map((level) => (
+                  <option key={level} value={level}>
+                    {t[effortWord[level]]}
                   </option>
                 ))}
               </select>

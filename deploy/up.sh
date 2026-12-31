@@ -19,8 +19,8 @@ if ! docker image inspect "conversation-sales-keeper:$commit" >/dev/null 2>&1; t
     systemctl set-property --runtime crmbuild.slice CPUQuota=400% CPUWeight=100 MemoryMax=5G; then
     cap='--cgroup-parent crmbuild.slice'
   fi
-  for target in app keeper; do
-    name=conversation-sales; [ "$target" = app ] || name=conversation-sales-keeper
+  for target in app keeper ai-cli; do
+    name=conversation-sales; [ "$target" = app ] || name=conversation-sales-$target
     docker buildx build --builder default $cap --file deploy/Dockerfile --target "$target" --tag "$name:$commit" \
       "$repository#$commit"
   done

@@ -14,7 +14,7 @@ import { changeHands, freeUp } from '../routing.ts';
 import { agentRules, helperOf, metIn, profileFor, type Topic, topicFields, topicsInUse } from './agent.ts';
 import { agentChat } from './agent-chat.ts';
 import { closest, type KnownAnswer } from './answers.ts';
-import { type FeatureId, featureRow, featureUsability } from './features.ts';
+import { type FeatureId, featureNow, featureRow, featureUsability } from './features.ts';
 import { ask, settingsOf } from './gateway.ts';
 import {
   asksAboutSomething,
@@ -238,7 +238,7 @@ async function gather(
         conversation,
       ]);
       if (!rows[0]) throw new ClientError(404, 'missing', { subject: conversation });
-      const state = await featureUsability(tx, await featureRow(tx, 'draft_reply'));
+      const state = await featureNow(tx, 'draft_reply');
       if (!state.usable) throw new ClientError(409, state.reason ?? 'aiOff');
       return factsIn(tx, conversation, wanted, member.locale);
     },

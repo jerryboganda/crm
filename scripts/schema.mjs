@@ -41,6 +41,7 @@ const areas = {
     'approved_answers approved_links media_assets media_asset_products ai_drafts transcripts',
     'quality_guides quality_settings message_checks reviews review_decisions ai_calibrations ai_labels',
     'linked_accounts linked_sign_ins linked_account_models linked_usage ai_feature_settings ai_linked_settings',
+    'workspace_ai_routing workspace_ai_feature_routing platform_ai_accounts platform_ai_models platform_ai_settings platform_ai_sign_ins',
   ],
   Attendance: ['shifts attendance_events activity_spans attendance_corrections'],
   'Reports and advertising': [

@@ -99,7 +99,11 @@ services:
     <<: *limits
     image: conversation-sales:${CRM_VERSION:?}
     env_file: env/app.env
-    environment: { CRM_REVISION: '${CRM_VERSION:?}', CRM_BACKUPS: '${CRM_BACKUPS:-off}' }
+    environment:
+      CRM_REVISION: '${CRM_VERSION:?}'
+      CRM_BACKUPS: '${CRM_BACKUPS:-off}'
+      CRM_AI_CLI_URL: http://ai-cli:4100
+      CRM_AI_CLI_TOKEN: '${CRM_AI_CLI_TOKEN:-}'
     cpus: 1.5
     mem_limit: 768m
     memswap_limit: 768m
@@ -127,6 +131,9 @@ services:
     image: conversation-sales:${CRM_VERSION:?}
     command: [node, scripts/worker.mjs]
     env_file: env/app.env
+    environment:
+      CRM_AI_CLI_URL: http://ai-cli:4100
+      CRM_AI_CLI_TOKEN: '${CRM_AI_CLI_TOKEN:-}'
     cpus: 0.75
     mem_limit: 512m
     memswap_limit: 512m
@@ -134,6 +141,22 @@ services:
     networks: [data, chat, out]
     depends_on:
       prepare: { condition: service_completed_successfully }
+
+  # The official Claude Code, Codex, Cline and Kilo CLIs, used only for CLI-linked accounts. No app secrets, no database.
+  ai-cli:
+    <<: *limits
+    image: conversation-sales-ai-cli:${CRM_VERSION:?}
+    command: [node, scripts/ai-cli-server.mjs]
+    environment:
+      CRM_AI_CLI_TOKEN: '${CRM_AI_CLI_TOKEN:?}'
+      CRM_AI_CLI_HOMES: /homes
+      CRM_AI_CLI_PORT: '4100'
+    cpus: 0.75
+    mem_limit: 1g
+    memswap_limit: 1g
+    stop_grace_period: 20s
+    networks: [data, out]
+    volumes: [ai-cli-homes:/homes]
 
   # Writes to the operator when something stops, even the worker. Backs up every night unless CRM_BACKUPS is off.
   keeper:
@@ -256,6 +279,7 @@ volumes:
   files:
   work:
   backups:
+  ai-cli-homes:
   chat-db:
   chat-redis:
   chat-files:

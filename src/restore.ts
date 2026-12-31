@@ -62,6 +62,8 @@ const settled = [
   'linked_accounts',
   'ai_feature_settings',
   'ai_linked_settings',
+  'workspace_ai_routing',
+  'workspace_ai_feature_routing',
   'conversation_consent_events',
   'contact_merges',
   'conversation_transfers',

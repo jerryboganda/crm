@@ -8,21 +8,31 @@ import type { OfferList } from '../offers.ts';
 import { noDetails } from '../product-attributes.ts';
 import { brief, complete, draftPrompt } from './drafts.ts';
 import { type Example, examples, exampleSet, type FactSet, factsOf } from './examples.ts';
-import { featureRow, featureUsability } from './features.ts';
+import { featureNow } from './features.ts';
 import { ask, lasting } from './gateway.ts';
 import { categories, checkClaims, checkFigures, merge } from './judge.ts';
+import { effectivePool, platformRoute, platformUsability } from './platform/routing.ts';
 import { unclearIn } from './transcripts.ts';
+import { platformInForceSql, platformRouteSql } from './versions.ts';
 
 /** Mistakes about these cost a customer money, so not one may slip through. */
 const critical = ['price', 'currency', 'discount', 'expiry', 'eligibility'];
 /** At most one right reply in twenty may be questioned. */
 const falseShare = 0.05;
-/** Whether a run (`c`, with its service `s` or account `a`) measured what checks replies now. */
-const checksWith = `case when c.service_id is not null then s.removed_at is null and not exists (
-             select 1 from ai_feature_settings f where f.feature='check_reply' and f.source<>'provision')
-           else a.status='active' and a.paused_at is null and a.secret is not null and exists (
-             select 1 from ai_feature_settings f where f.feature='check_reply'
-               and f.source=a.provider and f.model_id=c.model_id) end`;
+/** Whether a run (`c`, with its service `s`, own account `a` or platform account `p`) measured what checks replies now. */
+const checkRoute = platformRouteSql("'check_reply'");
+const checksWith = `case
+  when c.platform_account_id is not null then ${platformInForceSql} and c.model_id = ${checkRoute.model}
+    and c.platform_account_id = (select p.id from platform_ai_accounts p
+      join platform_ai_models m on m.account_id=p.id and m.model_id=c.model_id
+      where p.provider=${checkRoute.provider} and p.status='active' and p.paused_at is null and p.secret is not null
+      order by p.priority,p.connected_at,p.id limit 1)
+  when c.service_id is not null then not (${platformInForceSql}) and s.removed_at is null and not exists (
+    select 1 from ai_feature_settings f where f.feature='check_reply' and f.source<>'provision')
+  else not (${platformInForceSql}) and a.status='active' and a.paused_at is null and a.secret is not null and exists (
+    select 1 from ai_feature_settings f where f.feature='check_reply'
+      and f.source=a.provider and f.model_id=c.model_id)
+end`;
 
 type Outcome = { found: string[]; missed: string[]; extra: string[]; ms: number; failure?: string };
 type Results = Record<string, Outcome>;
@@ -292,11 +302,12 @@ const latest = async (tx: Transaction) =>
       examples: string;
     }>(
       `select c.id,c.results,c.started_at,c.finished_at,c.failure,c.examples,
-         coalesce(s.provider,a.provider) provider,coalesce(s.model,c.model_id) model,
+         coalesce(s.provider,a.provider,p.provider) provider,coalesce(s.model,c.model_id) model,
          ${checksWith} "current"
        from ai_calibrations c
          left join ai_services s on (s.workspace_id,s.id)=(c.workspace_id,c.service_id)
          left join linked_accounts a on (a.workspace_id,a.id)=(c.workspace_id,c.account_id)
+         left join platform_ai_accounts p on p.id=c.platform_account_id
        order by c.started_at desc,c.id limit 5`,
     )
   ).rows;
@@ -325,25 +336,46 @@ export async function calibrations(actor: string, workspace: string, start = fal
       const { role } = await membership(tx, workspace, actor);
       if (role !== 'owner' && (start || role !== 'manager')) throw new ClientError(403, 'denied');
       if (start) {
-        const row = await featureRow(tx, 'calibration');
-        const state = await featureUsability(tx, row);
-        if (!state.usable) throw new ClientError(409, state.reason ?? 'aiNotConnected');
         const id = crypto.randomUUID();
         let serviceId: string | null = null;
         let accountId: string | null = null;
+        let platformAccountId: string | null = null;
         let modelId: string | null = null;
-        if (row.source === 'provision') {
+        let effort: string | null = null;
+        const platform =
+          (await effectivePool(tx)) === 'platform' ? await platformRoute(tx, 'calibration') : null;
+        if (platform) {
+          const state = await platformUsability(tx, platform, 'calibration');
+          if (!state.usable) throw new ClientError(409, state.reason ?? 'aiNotConnected');
           const { rows } = await tx.query<{ id: string }>(
-            "select id from ai_services where purpose='text' and removed_at is null limit 1",
+            `select a.id from platform_ai_accounts a join platform_ai_models m on m.account_id=a.id and m.model_id=$2
+             where a.provider=$1 and a.status='active' and a.paused_at is null and a.secret is not null
+             order by a.priority,a.connected_at,a.id limit 1`,
+            [platform.provider, platform.model_id],
           );
-          serviceId = rows[0]?.id ?? null;
+          platformAccountId = rows[0]?.id ?? null;
+          modelId = platform.model_id;
+          effort = platform.effort;
         } else {
-          const { rows } = await tx.query<{ id: string }>(
-            "select id from linked_accounts where provider=$1 and status='active' and secret is not null",
-            [row.source],
-          );
-          accountId = rows[0]?.id ?? null;
-          modelId = row.model_id;
+          const row = await featureNow(tx, 'calibration');
+          if (!row.usable) throw new ClientError(409, row.reason ?? 'aiNotConnected');
+          if (row.source === 'provision') {
+            const { rows } = await tx.query<{ id: string }>(
+              "select id from ai_services where purpose='text' and removed_at is null limit 1",
+            );
+            serviceId = rows[0]?.id ?? null;
+          } else {
+            const { rows } = await tx.query<{ id: string }>(
+              `select a.id from linked_accounts a join linked_account_models m
+                 on m.workspace_id=a.workspace_id and m.account_id=a.id and m.model_id=$2
+               where a.provider=$1 and a.status='active' and a.secret is not null
+               order by a.priority,a.connected_at,a.id limit 1`,
+              [row.source, row.model],
+            );
+            accountId = rows[0]?.id ?? null;
+            modelId = row.model;
+            effort = row.effort;
+          }
         }
         const busy = serviceId
           ? (
@@ -355,16 +387,28 @@ export async function calibrations(actor: string, workspace: string, start = fal
             ).rows.length > 0
           : (
               await tx.query(
-                `select 1 from ai_calibrations where finished_at is null and account_id=$1 and model_id=$2
-                   and started_at>now()-interval '1 day'`,
-                [accountId, modelId],
+                `select 1 from ai_calibrations where finished_at is null
+                   and account_id is not distinct from $1 and platform_account_id is not distinct from $2
+                   and model_id=$3 and started_at>now()-interval '1 day'`,
+                [accountId, platformAccountId, modelId],
               )
             ).rows.length > 0;
         if (busy) throw new ClientError(409, 'aiMeasuring');
         await tx.query(
-          `insert into ai_calibrations (workspace_id,id,service_id,account_id,model_id,examples,asked_by,total)
-           values ($1,$2,$3,$4,$5,$6,$7,$8)`,
-          [workspace, id, serviceId, accountId, modelId, exampleSet, actor, examples.length],
+          `insert into ai_calibrations (workspace_id,id,service_id,account_id,platform_account_id,model_id,effort,examples,asked_by,total)
+           values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)`,
+          [
+            workspace,
+            id,
+            serviceId,
+            accountId,
+            platformAccountId,
+            modelId,
+            effort,
+            exampleSet,
+            actor,
+            examples.length,
+          ],
         );
         await enqueue(tx, workspace, 'ai.calibrate', id);
         await audit(tx, workspace, actor, 'ai.calibrated', id);

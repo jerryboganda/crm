@@ -2,6 +2,7 @@ import {
   APICallError,
   generateText,
   type JSONValue,
+  type LanguageModel,
   NoObjectGeneratedError,
   NoTranscriptGeneratedError,
   Output,
@@ -14,7 +15,9 @@ import { ClientError } from '../http.ts';
 import { open } from '../vault.ts';
 import { type FeatureId, featureRow, featureUsability } from './features.ts';
 import type { Dialect } from './greeting.ts';
-import { credentialFor, type Usable } from './linked/credentials.ts';
+import { credentialFor, type AccountCredential, type Usable } from './linked/credentials.ts';
+import { cliCall, workspaceCliProfile, type CliProvider } from './linked/cli.ts';
+import { modelForKey, type GatewayProvider } from './linked/gateways.ts';
 import {
   billing,
   LinkedFailure,
@@ -22,6 +25,22 @@ import {
   textModel as linkedTextModel,
   transcribe as linkedTranscribe,
 } from './linked/opencode.ts';
+import {
+  isCliProvider,
+  linkedProviderIds,
+  providersAfter,
+  sdkReasoning,
+  type Effort,
+  type LinkedProviderId,
+} from './linked/providers.ts';
+import { platformCredentialFor } from './platform/credentials.ts';
+import {
+  effectivePool,
+  platformDefaultModel,
+  platformRoute,
+  platformUsability,
+  type Route as PlatformRoute,
+} from './platform/routing.ts';
 import { type Purpose, type Service, speechModel, textModel, textOptions } from './providers.ts';
 import { planStops } from '../platform/usage.ts';
 
@@ -275,7 +294,7 @@ export async function provisionAsk<T>(
   }
 }
 
-/** Quota, entitlement and outage codes a linked failure may hand to the provision pool; see docs/OPENCODE.md. */
+/** Quota, entitlement and outage codes a linked failure may hand to the next pool; see docs/OPENCODE.md. */
 const fallbackCodes = [
   'aiTimeout',
   'aiUnavailable',
@@ -286,47 +305,94 @@ const fallbackCodes = [
   'aiNotConnected',
 ];
 
-type LinkedRoute = {
+type ModelRef = { id: string; tier: 'go' | 'console' | 'free' | 'api' | 'cli'; audio: boolean };
+type AccountRef = {
+  accountId: string;
+  pool: 'platform' | 'own';
+  provider: string;
+  credentialKind: 'api_key' | 'oauth' | 'cli';
+  secret: string;
+  tier: ModelRef['tier'];
+  audio: boolean;
+};
+type LinkedPlan = {
   kind: 'linked';
   source: string;
-  accountId: string;
-  accountSecret: string;
-  model: { id: string; tier: 'go' | 'console' | 'free'; audio: boolean };
+  model: ModelRef;
+  effort: Effort | null;
+  accounts: AccountRef[];
 };
-type Route = { kind: 'provision' } | LinkedRoute | { kind: 'unusable'; source: string; reason: string };
+type OwnRoute = { kind: 'provision' } | LinkedPlan | { kind: 'unusable'; source: string; reason: string };
+type AccountRow = {
+  id: string;
+  secret: string;
+  credential_kind: 'api_key' | 'oauth' | 'cli';
+  tier: ModelRef['tier'];
+  audio: boolean;
+};
 
-async function resolveRoute(tx: Transaction, workspace: string, feature: FeatureId): Promise<Route> {
+async function platformAccounts(tx: Transaction, provider: string, modelId: string): Promise<AccountRef[]> {
+  const { rows } = await tx.query<AccountRow>(
+    `select a.id,a.secret,a.credential_kind,m.tier,coalesce(m.audio,false) audio
+     from platform_ai_accounts a join platform_ai_models m on m.account_id=a.id and m.model_id=$2
+     where a.provider=$1 and a.status='active' and a.paused_at is null and a.secret is not null
+     order by a.priority,a.connected_at,a.id`,
+    [provider, modelId],
+  );
+  return rows.map((row) => ({
+    accountId: row.id,
+    pool: 'platform' as const,
+    provider,
+    credentialKind: row.credential_kind,
+    secret: row.secret,
+    tier: row.tier,
+    audio: row.audio,
+  }));
+}
+
+async function ownAccounts(tx: Transaction, provider: string, modelId: string): Promise<AccountRef[]> {
+  const { rows } = await tx.query<AccountRow>(
+    `select a.id,a.secret,a.credential_kind,m.tier,coalesce(m.audio,false) audio
+     from linked_accounts a join linked_account_models m on m.workspace_id=a.workspace_id and m.account_id=a.id and m.model_id=$2
+     where a.provider=$1 and a.status='active' and a.paused_at is null and a.secret is not null
+     order by a.priority,a.connected_at,a.id`,
+    [provider, modelId],
+  );
+  return rows.map((row) => ({
+    accountId: row.id,
+    pool: 'own' as const,
+    provider,
+    credentialKind: row.credential_kind,
+    secret: row.secret,
+    tier: row.tier,
+    audio: row.audio,
+  }));
+}
+
+/** The workspace's own pool route for one feature: provision, a linked provider's accounts, or why it cannot run. */
+async function resolveOwnRoute(tx: Transaction, workspace: string, feature: FeatureId): Promise<OwnRoute> {
   const row = await featureRow(tx, feature);
-  // A linked account has no caps and no share of the plan, but what the operator stopped is stopped here as well.
-  if (row.source !== 'provision') {
-    const { rows: held } = await tx.query("select 1 from service_pauses where target='ai'");
-    if (held.length) throw new ClientError(409, 'aiHeld');
-    if ((await planStops(tx, workspace, 'ai')) === 'planEnded') throw new ClientError(409, 'planEnded');
+  if (row.source === 'provision') {
+    const state = await featureUsability(tx, row);
+    return state.usable
+      ? { kind: 'provision' }
+      : { kind: 'unusable', source: 'provision', reason: state.reason ?? 'aiOff' };
   }
+  // A linked account has no caps and no share of the plan, but what the operator stopped is stopped here as well.
+  const { rows: held } = await tx.query("select 1 from service_pauses where target='ai'");
+  if (held.length) throw new ClientError(409, 'aiHeld');
+  if ((await planStops(tx, workspace, 'ai')) === 'planEnded') throw new ClientError(409, 'planEnded');
   const state = await featureUsability(tx, row);
-  if (!state.usable) return { kind: 'unusable', source: row.source, reason: state.reason ?? 'aiOff' };
-  if (row.source === 'provision') return { kind: 'provision' };
-  const account = (
-    await tx.query<{ id: string; secret: string }>(
-      'select id,secret from linked_accounts where provider=$1 and status=$2 and secret is not null',
-      [row.source, 'active'],
-    )
-  ).rows[0];
-  const model = account
-    ? (
-        await tx.query<{ model_id: string; tier: 'go' | 'console' | 'free'; audio: boolean }>(
-          'select model_id,tier,audio from linked_account_models where account_id=$1 and model_id=$2',
-          [account.id, row.model_id],
-        )
-      ).rows[0]
-    : undefined;
-  if (!account || !model) return { kind: 'unusable', source: row.source, reason: 'aiModel' };
+  if (!state.usable) return { kind: 'unusable', source: row.source, reason: state.reason ?? 'aiModel' };
+  if (!row.model_id) return { kind: 'unusable', source: row.source, reason: 'aiModel' };
+  const accounts = await ownAccounts(tx, row.source, row.model_id);
+  if (!accounts.length) return { kind: 'unusable', source: row.source, reason: 'aiModel' };
   return {
     kind: 'linked',
     source: row.source,
-    accountId: account.id,
-    accountSecret: account.secret,
-    model: { id: model.model_id, tier: model.tier, audio: model.audio },
+    model: { id: row.model_id, tier: accounts[0].tier, audio: accounts[0].audio },
+    effort: row.effort,
+    accounts,
   };
 }
 
@@ -341,6 +407,30 @@ async function fallbackAllowed(workspace: string, code: string) {
 
 function linkedFailureCode(error: unknown, tier: string): string {
   if (error instanceof ClientError) return error.code;
+  if (error instanceof LinkedFailure) {
+    const byCode: Record<string, string> = {
+      key: 'aiKey',
+      auth: 'aiKey',
+      reconnect: 'aiKey',
+      busy: 'aiBusy',
+      rate: 'aiBusy',
+      credit: 'aiCredit',
+      model: 'aiModel',
+      timeout: 'aiTimeout',
+      refused: 'aiRefused',
+      unclear: 'aiUnclear',
+      no_words: 'aiNoWords',
+      unavailable: 'aiUnavailable',
+      unreachable: 'aiUnavailable',
+    };
+    if (byCode[error.code]) return byCode[error.code];
+    if (error.status === 401 || error.status === 403) return 'aiKey';
+    if (error.status === 402) return 'aiCredit';
+    if (error.status === 429) return 'aiBusy';
+    if (error.status === 404) return 'aiModel';
+    if (error.status === 504) return 'aiTimeout';
+    return 'aiUnavailable';
+  }
   if (RetryError.isInstance(error)) return linkedFailureCode(error.lastError, tier);
   if (APICallError.isInstance(error)) {
     const status = error.statusCode;
@@ -414,21 +504,23 @@ const settleLinked = (workspace: string, id: string, used: LinkedSettle) =>
   );
 
 /** Only the credential that was refused ends. Another one may have taken its place meanwhile. */
-const markNeedsReconnect = (workspace: string, { accountId }: LinkedRoute, secret: string) =>
+const markNeedsReconnect = (workspace: string, account: AccountRef, secret: string) =>
   scoped('', workspace, (tx) =>
     tx.query(
-      "update linked_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1 and status='active' and secret=$2",
-      [accountId, secret],
+      account.pool === 'platform'
+        ? "update platform_ai_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1 and status='active' and secret=$2"
+        : "update linked_accounts set status='needs_reconnect',secret=null,failure='aiKey',failed_at=now(),updated_at=now() where id=$1 and status='active' and secret=$2",
+      [account.accountId, secret],
     ),
   );
 
-async function openLinkedUsage(workspace: string, route: LinkedRoute, feature: FeatureId) {
+async function openLinkedUsage(workspace: string, account: AccountRef, model: ModelRef, feature: FeatureId) {
   return scoped('', workspace, async (tx) => {
     const { rows: recent } = await tx.query<{ state: string; failure: string | null; fresh: boolean }>(
       `select state,failure,finished_at>now()-interval '1 minute' fresh from linked_usage
        where account_id=$1 and model_id=$2 and finished_at>now()-interval '10 minutes'
        order by finished_at desc limit ${breaker}`,
-      [route.accountId, route.model.id],
+      [account.accountId, model.id],
     );
     if (
       recent.length === breaker &&
@@ -438,28 +530,111 @@ async function openLinkedUsage(workspace: string, route: LinkedRoute, feature: F
       throw new ClientError(503, 'aiUnavailable');
     const { rows } = await tx.query<{ id: string }>(
       `insert into linked_usage (workspace_id,account_id,feature,model_id,tier) values ($1,$2,$3,$4,$5) returning id`,
-      [workspace, route.accountId, feature, route.model.id, route.model.tier],
+      [workspace, account.accountId, feature, model.id, model.tier],
     );
     return rows[0].id;
   });
 }
 
-/** One question to a linked OpenCode model. The shape is asked for in words and checked here. */
+/**
+ * Platform-pool calls count against the client's plan and caps exactly like our provision pool: the estimate is
+ * reserved in ai_usage first, the breaker is read from that account's recent rows, and settle closes it.
+ */
+async function reservePlatform(
+  workspace: string,
+  account: AccountRef,
+  model: ModelRef,
+  need: AskNeed,
+  tokens: number,
+) {
+  return scoped('', workspace, async (tx) => {
+    const settings = await settingsOf(tx);
+    if (settings?.paused_at) throw new ClientError(409, 'aiPaused');
+    const { rows: held } = await tx.query("select 1 from service_pauses where target='ai'");
+    if (held.length) throw new ClientError(409, 'aiHeld');
+    await tx.query('select pg_advisory_xact_lock(hashtextextended($1,230027))', [workspace]);
+    const stopped = need.operation !== 'test' && (await planStops(tx, workspace, 'ai'));
+    if (stopped) throw new ClientError(409, stopped);
+    const used = await usedThisMonth(tx, workspace);
+    const textCap = settings?.text_cap ?? 2_000_000;
+    const speechCap = settings?.speech_cap ?? 36_000;
+    if (used.tokens + tokens > textCap || used.seconds > speechCap) throw new ClientError(409, 'aiBudget');
+    const { rows: recent } = await tx.query<{ state: string; failure: string | null; fresh: boolean }>(
+      `select state,failure,finished_at>now()-interval '1 minute' fresh from ai_usage
+       where platform_account_id=$1 and finished_at>now()-interval '10 minutes' order by finished_at desc limit ${breaker}`,
+      [account.accountId],
+    );
+    if (
+      recent.length === breaker &&
+      recent[0].fresh &&
+      recent.every(({ state, failure }) => state === 'failed' && outages.includes(failure ?? ''))
+    )
+      throw new ClientError(503, 'aiUnavailable');
+    const { rows } = await tx.query<{ id: string }>(
+      `insert into ai_usage (workspace_id,platform_account_id,provider,operation,subject,input_tokens,audio_seconds)
+       values ($1,$2,$3,$4,$5,$6,$7) returning id`,
+      [workspace, account.accountId, account.provider, need.operation, need.subject ?? null, tokens, 0],
+    );
+    void model;
+    return rows[0].id;
+  });
+}
+
+/** The model client for one linked account, provider by provider. CLI accounts never reach here: they use cliCall. */
+function linkedModelFor(
+  account: AccountRef,
+  credential: AccountCredential,
+  model: ModelRef,
+  session: string,
+): LanguageModel {
+  if (account.provider === 'opencode') {
+    if (credential.kind === 'cli') throw new LinkedFailure(401, 'key');
+    return linkedTextModel(credential, model, session);
+  }
+  if (credential.kind !== 'api_key') throw new LinkedFailure(401, 'key');
+  return modelForKey(account.provider as GatewayProvider, credential.key, model.id);
+}
+
+/** One question to a linked model, SDK or CLI. The shape is asked for in words and checked here. */
 async function linkedAnswer<T>(
-  credential: Usable['credential'],
-  model: { id: string; tier: 'go' | 'console' | 'free' },
+  account: AccountRef,
+  credential: AccountCredential,
+  model: ModelRef,
+  effort: Effort | null,
   session: string,
   { system, prompt, schema }: Question<T>,
   timeout: number,
 ) {
   const shape = JSON.stringify(z.toJSONSchema(schema));
+  const instruction = `${system}\n\nAnswer with one JSON object and nothing else. It must match this schema:\n${shape}`;
+  if (isCliProvider(account.provider) && credential.kind === 'cli') {
+    const result = await cliCall({
+      provider: account.provider as CliProvider,
+      profile: credential.profile,
+      model: model.id,
+      effort,
+      system: instruction,
+      prompt,
+      timeoutMs: timeout,
+    });
+    if (/^\s*content[-_ ]?filter/i.test(result.text)) throw new AiFailure('aiRefused');
+    const parsed = schema.safeParse(json(result.text));
+    if (!parsed.success) throw new AiFailure('aiUnclear');
+    return {
+      value: parsed.data,
+      usage: { inputTokens: result.input, outputTokens: result.output },
+      raw: { prompt_tokens: result.input, completion_tokens: result.output },
+    };
+  }
+  const reasoning = sdkReasoning(effort);
   const result = await generateText({
-    model: linkedTextModel(credential, model, session),
-    system: `${system}\n\nAnswer with one JSON object and nothing else. It must match this schema:\n${shape}`,
+    model: linkedModelFor(account, credential, model, session),
+    system: instruction,
     prompt,
     abortSignal: AbortSignal.timeout(timeout),
     maxRetries: 1,
     maxOutputTokens: maxOutput,
+    ...(reasoning ? { reasoning } : {}),
   });
   if (result.finishReason === 'content-filter') throw new AiFailure('aiRefused');
   const parsed = schema.safeParse(json(result.text));
@@ -468,63 +643,282 @@ async function linkedAnswer<T>(
   return { value: parsed.data, usage, raw: usage.raw };
 }
 
-/** One call through a linked account, recorded against its feature; no provision caps or plan counting apply. */
-async function linkedTurn<T>(
+/** One call through one linked account: platform pool in ai_usage, the workspace's own in linked_usage. */
+async function accountTurn<T>(
   workspace: string,
-  route: LinkedRoute,
+  account: AccountRef,
+  model: ModelRef,
+  effort: Effort | null,
   need: AskNeed,
   question: Question<T>,
+  tokens: number,
 ): Promise<AskAnswer<T>> {
-  const { credential, secret } = await credentialFor(workspace, {
-    id: route.accountId,
-    secret: route.accountSecret,
-  });
+  const usable =
+    account.pool === 'platform'
+      ? await platformCredentialFor({ id: account.accountId, secret: account.secret })
+      : await credentialFor(workspace, {
+          id: account.accountId,
+          secret: account.secret,
+          provider: account.provider,
+        });
+  const { credential, secret } = usable;
   const session = sessionFor(workspace, need.feature, need.subject ?? null);
-  const usage = await openLinkedUsage(workspace, route, need.feature);
+  const usage =
+    account.pool === 'platform'
+      ? await reservePlatform(workspace, account, model, need, tokens)
+      : await openLinkedUsage(workspace, account, model, need.feature);
+  const timeout = need.timeout ?? (isCliProvider(account.provider) ? 60_000 : 40_000);
   try {
-    const result = await linkedAnswer(credential, route.model, session, question, need.timeout ?? 40_000);
-    const bill = billing(result.raw);
-    const input = bill.input || Number(result.usage.inputTokens ?? 0);
-    const output = bill.output || Number(result.usage.outputTokens ?? 0);
-    await settleLinked(workspace, usage, {
-      state: 'done',
-      input,
-      output,
-      cost: bill.cost,
-      listCost: bill.listCost,
-      allowance: bill.allowance,
-      billingSource: bill.billingSource,
-    });
+    const result = await linkedAnswer(account, credential, model, effort, session, question, timeout);
+    if (account.pool === 'platform') {
+      const bill = billing(result.raw);
+      const input = bill.input || Number(result.usage.inputTokens ?? 0);
+      const output = bill.output || Number(result.usage.outputTokens ?? 0);
+      await settle(workspace, usage, { input, output });
+    } else {
+      const bill = billing(result.raw);
+      const input = bill.input || Number(result.usage.inputTokens ?? 0);
+      const output = bill.output || Number(result.usage.outputTokens ?? 0);
+      await settleLinked(workspace, usage, {
+        state: 'done',
+        input,
+        output,
+        cost: bill.cost,
+        listCost: bill.listCost,
+        allowance: bill.allowance,
+        billingSource: bill.billingSource,
+      });
+    }
     return { value: result.value, service: null };
   } catch (error) {
-    const code = linkedFailureCode(error, route.model.tier);
-    await settleLinked(workspace, usage, { state: 'failed', failure: code });
-    if (code === 'aiKey') await markNeedsReconnect(workspace, route, secret);
+    const code = linkedFailureCode(error, model.tier);
+    if (account.pool === 'platform') await settle(workspace, usage, spent(code), code);
+    else await settleLinked(workspace, usage, { state: 'failed', failure: code });
+    if (code === 'aiKey') await markNeedsReconnect(workspace, account, secret);
     throw new AiFailure(code);
   }
 }
 
-/**
- * Asks the workspace's chosen pool for one feature. A linked failure retries once through provision when enabled, but never
- * when nobody reads the answer first or when the model itself is being tested: another model would be answering.
- */
-export async function ask<T>(workspace: string, need: AskNeed, question: Question<T>): Promise<AskAnswer<T>> {
-  const route = await scoped('', workspace, (tx) => resolveRoute(tx, workspace, need.feature));
+/** Tries the accounts of one provider in priority order; a non-fallback failure ends the attempt at once. */
+async function accountsTurn<T>(
+  workspace: string,
+  accounts: AccountRef[],
+  model: ModelRef,
+  effort: Effort | null,
+  need: AskNeed,
+  question: Question<T>,
+  tokens: number,
+  chain: boolean,
+): Promise<AskAnswer<T>> {
+  let last: ClientError | null = null;
+  for (const account of accounts) {
+    try {
+      return await accountTurn(workspace, account, model, effort, need, question, tokens);
+    } catch (error) {
+      if (!(error instanceof ClientError)) throw error;
+      if (!chain || !fallbackCodes.includes(error.code)) throw error;
+      last = error;
+    }
+  }
+  throw last ?? new ClientError(409, 'aiNotConnected');
+}
+
+type PlatformAttempt = {
+  provider: LinkedProviderId;
+  model: ModelRef;
+  effort: Effort | null;
+  accounts: AccountRef[];
+};
+
+/** Everything one platform-pool question may try: the chosen provider's accounts, then the other connected providers. */
+async function platformPlan(workspace: string, feature: FeatureId, alone: boolean) {
+  return scoped('', workspace, async (tx) => {
+    if ((await effectivePool(tx)) !== 'platform') return null;
+    const route = await platformRoute(tx, feature);
+    if (!route) return null;
+    const attempts: PlatformAttempt[] = [];
+    const usable = await platformUsability(tx, route, feature);
+    if (usable.usable) {
+      const accounts = await platformAccounts(tx, route.provider, route.model_id);
+      if (accounts.length)
+        attempts.push({
+          provider: route.provider,
+          model: { id: route.model_id, tier: accounts[0].tier, audio: accounts[0].audio },
+          effort: route.effort,
+          accounts,
+        });
+    }
+    if (!alone) {
+      const after = providersAfter(route.provider);
+      const before = linkedProviderIds.filter((id) => id !== route.provider && !after.includes(id));
+      for (const provider of [...after, ...before] as LinkedProviderId[]) {
+        const modelId = await platformDefaultModel(tx, provider);
+        if (!modelId) continue;
+        const accounts = await platformAccounts(tx, provider, modelId);
+        if (!accounts.length) continue;
+        attempts.push({
+          provider,
+          model: { id: modelId, tier: accounts[0].tier, audio: accounts[0].audio },
+          effort: null,
+          accounts,
+        });
+      }
+    }
+    return { route, attempts, usable };
+  });
+}
+
+/** The workspace's own pool for one feature, used directly and as the platform pool's first fallback. */
+async function ownAnswer<T>(
+  workspace: string,
+  need: AskNeed,
+  question: Question<T>,
+  resolved?: OwnRoute,
+  asFallback = false,
+): Promise<AskAnswer<T>> {
+  const route =
+    resolved ?? (await scoped('', workspace, (tx) => resolveOwnRoute(tx, workspace, need.feature)));
+  const tokens = estimate(question.system, question.prompt) + 1000;
   if (route.kind === 'provision') return provisionAsk(workspace, need, question);
   if (route.kind === 'unusable') {
     const error = new ClientError(409, route.reason);
+    // Reached as the platform pool's next step, our provision pool still counts even when the client's own row is off.
+    if (asFallback) return provisionAsk(workspace, need, question);
     if (route.source !== 'provision' && !need.alone && (await fallbackAllowed(workspace, route.reason)))
       return provisionAsk(workspace, need, question);
     throw error;
   }
+  const chain = !need.alone;
   try {
-    return await linkedTurn(workspace, route, need, question);
+    return await accountsTurn(
+      workspace,
+      route.accounts,
+      route.model,
+      route.effort,
+      need,
+      question,
+      tokens,
+      chain,
+    );
   } catch (error) {
     const code = error instanceof ClientError ? error.code : 'aiUnavailable';
-    if (!need.alone && (await fallbackAllowed(workspace, code)))
-      return provisionAsk(workspace, need, question);
-    throw error;
+    if (!chain || !(await fallbackAllowed(workspace, code))) throw error;
+    // Next come the other providers this workspace linked itself, then our provision pool.
+    const others = await scoped('', workspace, async (tx) => {
+      const after = providersAfter(route.source);
+      const before = linkedProviderIds.filter((id) => id !== route.source && !after.includes(id));
+      const list: { provider: LinkedProviderId; accounts: AccountRef[]; model: ModelRef }[] = [];
+      for (const provider of [...after, ...before] as LinkedProviderId[]) {
+        const { rows } = await tx.query<{ model_id: string }>(
+          `select m.model_id from linked_account_models m join linked_accounts a
+             on a.workspace_id=m.workspace_id and a.id=m.account_id
+           where a.provider=$1 and a.status='active' and a.paused_at is null
+           order by a.priority,a.connected_at,a.id,m.featured desc,m.name,m.model_id limit 1`,
+          [provider],
+        );
+        const modelId = rows[0]?.model_id;
+        if (!modelId) continue;
+        const accounts = await ownAccounts(tx, provider, modelId);
+        if (accounts.length)
+          list.push({
+            provider,
+            accounts,
+            model: { id: modelId, tier: accounts[0].tier, audio: accounts[0].audio },
+          });
+      }
+      return list;
+    });
+    for (const other of others) {
+      try {
+        return await accountsTurn(
+          workspace,
+          other.accounts,
+          other.model,
+          null,
+          need,
+          question,
+          tokens,
+          chain,
+        );
+      } catch (next) {
+        if (!(next instanceof ClientError) || !fallbackCodes.includes(next.code)) throw next;
+      }
+    }
+    return provisionAsk(workspace, need, question);
   }
+}
+
+/** One platform-pool attempt: its accounts in priority order, with fallback on eligible failures. */
+async function platformAttempts<T>(
+  workspace: string,
+  attempts: PlatformAttempt[],
+  need: AskNeed,
+  question: Question<T>,
+): Promise<AskAnswer<T>> {
+  const tokens = estimate(question.system, question.prompt) + 1000;
+  const chain = !need.alone;
+  let first: ClientError | null = null;
+  for (const attempt of attempts) {
+    try {
+      return await accountsTurn(
+        workspace,
+        attempt.accounts,
+        attempt.model,
+        attempt.effort,
+        need,
+        question,
+        tokens,
+        chain,
+      );
+    } catch (error) {
+      if (!(error instanceof ClientError) || !chain || !fallbackCodes.includes(error.code)) throw error;
+      first ??= error;
+    }
+  }
+  throw first ?? new ClientError(409, 'aiNotConnected');
+}
+
+/**
+ * Asks the workspace's chosen pool for one feature. When the operator's platform pool serves the workspace, its
+ * accounts are tried by priority, then the other providers connected to the platform pool, then the workspace's own
+ * pool and our provision pool. A test conversations run or accuracy run never falls back: another model would answer.
+ */
+export async function ask<T>(workspace: string, need: AskNeed, question: Question<T>): Promise<AskAnswer<T>> {
+  const platform = await platformPlan(workspace, need.feature, !!need.alone);
+  if (platform) {
+    if (platform.attempts.length) {
+      try {
+        return await platformAttempts(workspace, platform.attempts, need, question);
+      } catch (error) {
+        if (!(error instanceof ClientError) || need.alone || !fallbackCodes.includes(error.code)) throw error;
+        // The platform pool is out of reach: the workspace's own pool and then provision may still answer.
+        try {
+          return await ownAnswer(workspace, need, question, undefined, true);
+        } catch (next) {
+          // The workspace's own pool may simply not be set up; then the platform pool's own refusal is the answer.
+          if (
+            next instanceof ClientError &&
+            ['aiOff', 'aiNotConnected', 'aiPaused', 'aiModel'].includes(next.code)
+          )
+            throw error;
+          throw next;
+        }
+      }
+    }
+    // The platform pool is named but nothing connected can serve this feature: fall through when allowed.
+    if (need.alone) throw new ClientError(409, platform.usable.reason ?? 'aiNotConnected');
+    try {
+      return await ownAnswer(workspace, need, question);
+    } catch (error) {
+      if (
+        error instanceof ClientError &&
+        ['aiOff', 'aiNotConnected', 'aiModel', 'aiPaused'].includes(error.code)
+      )
+        throw new ClientError(409, platform.usable.reason ?? 'aiNotConnected');
+      throw error;
+    }
+  }
+  return ownAnswer(workspace, need, question);
 }
 
 export type Heard = {
@@ -597,22 +991,25 @@ async function provisionListen(
 /** Writes down one voice note with an audio-capable chat model of a linked account. */
 async function linkedListen(
   workspace: string,
-  route: LinkedRoute,
+  route: LinkedPlan,
   subject: string,
   audio: Uint8Array,
 ): Promise<Heard> {
   const feature: FeatureId = 'transcribe_voice';
+  const account = route.accounts[0];
   const { credential, secret } = await credentialFor(workspace, {
-    id: route.accountId,
-    secret: route.accountSecret,
+    id: account.accountId,
+    secret: account.secret,
+    provider: account.provider,
   });
+  if (credential.kind === 'cli' || account.provider !== 'opencode') throw new AiFailure('aiModel');
   const session = sessionFor(workspace, feature, subject);
-  const usage = await openLinkedUsage(workspace, route, feature);
+  const usage = await openLinkedUsage(workspace, account, route.model, feature);
   const guess = Math.max(1, Math.ceil(audio.byteLength / bytesPerSecond));
   try {
     const result = await linkedTranscribe(
       credential,
-      { id: route.model.id, tier: route.model.tier },
+      { id: route.model.id, tier: route.model.tier === 'go' ? 'go' : 'console' },
       session,
       audio,
     );
@@ -639,19 +1036,19 @@ async function linkedListen(
         ? linkedHttpCode(error.status)
         : linkedFailureCode(error, route.model.tier);
     await settleLinked(workspace, usage, { state: 'failed', failure: code });
-    if (code === 'aiKey') await markNeedsReconnect(workspace, route, secret);
+    if (code === 'aiKey') await markNeedsReconnect(workspace, account, secret);
     throw new AiFailure(code);
   }
 }
 
-/** Writes down one voice note through the transcription feature's chosen pool, with the same fallback as text. */
+/** Writes down one voice note through the transcription feature's own pool, with the same fallback as before. */
 export async function listen(
   workspace: string,
   subject: string,
   audio: Uint8Array,
   names: string[],
 ): Promise<Heard> {
-  const route = await scoped('', workspace, (tx) => resolveRoute(tx, workspace, 'transcribe_voice'));
+  const route = await scoped('', workspace, (tx) => resolveOwnRoute(tx, workspace, 'transcribe_voice'));
   if (route.kind === 'provision') return provisionListen(workspace, subject, audio, names);
   if (route.kind === 'unusable') {
     const error = new ClientError(409, route.reason);
@@ -667,3 +1064,6 @@ export async function listen(
     throw error;
   }
 }
+
+export { workspaceCliProfile };
+export type { PlatformRoute, Usable };

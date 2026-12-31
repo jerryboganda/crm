@@ -18,6 +18,7 @@ const pages: [href: string, name: keyof typeof en, icon: IconName][] = [
   ['/operator', 'operatorConsole', 'steps'],
   ['/operator/businesses', 'bizTitle', 'building'],
   ['/operator/plans', 'opsPlans', 'coins'],
+  ['/operator/ai', 'plAi', 'dials'],
   ['/operator/approvals', 'plApprovals', 'shield'],
   ['/operator/delivery', 'plDelivery', 'route'],
   ['/operator/assistants', 'plAssistants', 'plug'],

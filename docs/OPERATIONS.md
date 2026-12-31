@@ -13,10 +13,11 @@ For the person who runs the server. Settings are explained in [PRODUCTION.md](PR
 | `db` | PostgreSQL for this product | 1 GB |
 | `files` | Private file store | 512 MB |
 | `keeper` | Nightly backup, weekly test restore, watching, email to the operator | 384 MB |
+| `ai-cli` | The official Claude Code, Codex, Cline and Kilo CLIs for CLI-linked AI accounts, one home folder per account. No app secrets, no database | 1 GB |
 | `chat`, `chat-jobs`, `chat-db`, `chat-redis` | Chatwoot Community, the only sender of messages | 2.7 GB together |
 | `prepare`, `chat-prepare` | Create logins, bucket and tables, then end | |
 
-Only `app` and `chat` join the network of the reverse proxy. No container opens a port to the internet, and the databases and file stores have no route out.
+Only `app` and `chat` join the network of the reverse proxy. No container opens a port to the internet, and the databases and file stores have no route out. `ai-cli` reaches only the internal data network and the outbound network, holds the four CLIs and `/homes` on its own volume, and is called by `app` and `worker` with the shared secret `CRM_AI_CLI_TOKEN` from `env/compose.env`. Without that secret set, the console and Settings → AI hide CLI sign-in and API keys still work. See [AI providers](AI_PROVIDERS.md).
 
 [What to have ready before the first paying client](RELEASE.md) · [What it costs](COSTS.md) · [What is stored](DATA.md)
 

@@ -28,6 +28,9 @@ export const stripePort = at(3109);
 export const mailPort = at(3105);
 /** The stand-in OpenCode Console and inference gateway that the linked-account screens point at. */
 export const openCodePort = at(3111);
+/** The stand-in for the `ai-cli` helper container that the linked-account screens point at. */
+export const aiCliPort = at(3112);
+export const aiCliToken = 'local-ai-cli-token';
 
 const local = {
   STARTUP_DB: 'memory://',
@@ -169,6 +172,8 @@ export default defineConfig({
                   CRM_DOMAIN_TARGET: 'clients.localhost',
                   CRM_DNS_SERVERS: `127.0.0.1:${port + 1000}`,
                   CRM_OPENCODE_URL: `http://127.0.0.1:${openCodePort}`,
+                  CRM_AI_CLI_URL: `http://127.0.0.1:${aiCliPort}`,
+                  CRM_AI_CLI_TOKEN: aiCliToken,
                 },
           },
           ...(production || mail || postgres ? [] : [liveServer]),

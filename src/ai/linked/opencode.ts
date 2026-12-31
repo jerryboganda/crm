@@ -22,7 +22,7 @@ const userAgent = 'SalesWorkspace/0.1 (linked AI account)';
  */
 export const freeModels = false;
 
-export type Tier = 'go' | 'console' | 'free';
+export type Tier = 'go' | 'console' | 'free' | 'api' | 'cli';
 
 export type StoredCredential =
   | { kind: 'api_key'; key: string }

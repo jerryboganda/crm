@@ -6,7 +6,7 @@ import { enqueue, type Job } from '../jobs.ts';
 import { limit } from '../limits.ts';
 import { publicOffers } from '../offers.ts';
 import { topicsInUse } from './agent.ts';
-import { featureRow, featureUsability } from './features.ts';
+import { featureNow, featureRow } from './features.ts';
 import { lasting, settingsOf } from './gateway.ts';
 import { type CaseContent, caseContent, casesWith, type FilledCase, fillCases } from './test-cases.ts';
 import type { Outcome } from './test-judge.ts';
@@ -92,7 +92,7 @@ const ownCases = async (tx: Transaction) =>
 const answered = async (tx: Transaction) => (await topicsInUse(tx)).filter(({ route }) => route !== 'team');
 
 async function missingFor(tx: Transaction): Promise<Missing[]> {
-  const model = (await featureUsability(tx, await featureRow(tx, 'agent_test'))).usable;
+  const model = (await featureNow(tx, 'agent_test')).usable;
   const { rows } = await tx.query<Record<Missing, boolean>>(
     `select true model,
        exists (select 1 from agent_profiles where channel_id is null and version is not null and retired_at is null) profile,
@@ -106,14 +106,13 @@ async function missingFor(tx: Transaction): Promise<Missing[]> {
 }
 
 async function start(tx: Transaction, workspace: string, actor: string, stage: Stage) {
-  const row = await featureRow(tx, 'agent_test');
-  const state = await featureUsability(tx, row);
+  const row = await featureNow(tx, 'agent_test');
   if (!row.enabled) throw new ClientError(409, 'aiOff');
-  if (state.reason === 'aiPaused') throw new ClientError(409, 'aiPaused');
+  if (row.reason === 'aiPaused') throw new ClientError(409, 'aiPaused');
   if (row.source === 'provision') {
     if (!(await settingsOf(tx))?.agreed_at) throw new ClientError(409, 'aiNotConnected');
-  } else if (state.reason === 'aiNotConnected' || state.reason === 'aiKey') {
-    throw new ClientError(409, state.reason);
+  } else if (row.reason === 'aiNotConnected' || row.reason === 'aiKey') {
+    throw new ClientError(409, row.reason);
   }
   if ((await missingFor(tx)).length) throw new ClientError(409, 'agentTestMissing');
   const items = stage.offers.offers.filter(({ blocked }) => !blocked);

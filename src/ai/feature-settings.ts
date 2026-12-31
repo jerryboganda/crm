@@ -5,7 +5,9 @@ import { ClientError, uuid } from '../http.ts';
 import { measured } from './calibration.ts';
 import { type FeatureId, type FeatureRow, featureIds, featureRow, featureRows, follows } from './features.ts';
 import { freeModels } from './linked/opencode.ts';
+import { effortSchema, type Effort } from './linked/providers.ts';
 import { holdBack } from './mode.ts';
+import { effectivePool } from './platform/routing.ts';
 import { endPasses, holdTopics, versionsNow } from './versions.ts';
 
 export const featureAction = z.discriminatedUnion('action', [
@@ -24,6 +26,7 @@ export const featureAction = z.discriminatedUnion('action', [
         .regex(/^[\w.:/@-]{1,200}$/)
         .nullable()
         .optional(),
+      effort: effortSchema.nullable().optional(),
       mode: z.enum(['silent', 'on']).nullable().optional(),
     })
     .strict(),
@@ -59,6 +62,8 @@ async function save(actor: string, workspace: string, action: Extract<FeatureAct
     async (tx) => {
       const member = await membership(tx, workspace, actor);
       if (member.role !== 'owner') throw new ClientError(403, 'denied');
+      // While the operator's platform pool serves this business, its routing is the operator's alone to change.
+      if ((await effectivePool(tx)) === 'platform') throw new ClientError(409, 'aiManaged');
       // First, as everywhere else, so nobody who settles a topic meanwhile waits for this and this for them.
       await holdTopics(tx, workspace);
       const { model: before } = await versionsNow(tx);
@@ -68,6 +73,14 @@ async function save(actor: string, workspace: string, action: Extract<FeatureAct
         source === 'provision'
           ? null
           : (action.model ?? (current.source === source ? current.model_id : null));
+      const effort: Effort | null =
+        source === 'provision'
+          ? null
+          : action.effort !== undefined
+            ? action.effort
+            : current.source === source
+              ? current.effort
+              : null;
       const moved = source !== current.source || model !== current.model_id;
       if (follows[action.feature] && moved) throw new ClientError(409, 'aiTestModel');
       let mode =
@@ -88,28 +101,32 @@ async function save(actor: string, workspace: string, action: Extract<FeatureAct
         }
       } else {
         if (!model) throw new ClientError(409, 'aiModel');
-        const { rows: accounts } = await tx.query<{ id: string }>(
-          "select id from linked_accounts where provider=$1 and status='active' and secret is not null",
-          [source],
+        const { rows: accounts } = await tx.query<{ id: string; audio: boolean; tier: string }>(
+          `select a.id,coalesce(m.audio,false) audio,coalesce(m.tier,'') tier
+           from linked_accounts a
+           left join linked_account_models m on m.workspace_id=a.workspace_id and m.account_id=a.id and m.model_id=$2
+           where a.provider=$1 and a.status='active' and a.secret is not null
+           order by a.priority,a.connected_at,a.id`,
+          [source, model],
         );
-        if (!accounts[0]) throw new ClientError(409, 'aiNotConnected');
-        const { rows: models } = await tx.query<{ audio: boolean; tier: string }>(
-          'select audio,tier from linked_account_models where account_id=$1 and model_id=$2',
-          [accounts[0].id, model],
+        if (!accounts.length) throw new ClientError(409, 'aiNotConnected');
+        const found = accounts.find(
+          (account) =>
+            account.tier &&
+            !(account.tier === 'free' && !freeModels) &&
+            (action.feature !== 'transcribe_voice' || account.audio),
         );
-        const found = models[0];
-        if (!found || (found.tier === 'free' && !freeModels)) throw new ClientError(409, 'aiModel');
-        if (action.feature === 'transcribe_voice' && !found.audio) throw new ClientError(409, 'aiModel');
+        if (!found) throw new ClientError(409, 'aiModel');
       }
       const write = () =>
         tx.query(
-          `insert into ai_feature_settings (workspace_id,feature,enabled,source,model_id,mode,updated_by)
-           values ($1,$2,$3,$4,$5,$6,$7)
+          `insert into ai_feature_settings (workspace_id,feature,enabled,source,model_id,effort,mode,updated_by)
+           values ($1,$2,$3,$4,$5,$6,$7,$8)
            on conflict (workspace_id,feature) do update set enabled=excluded.enabled,source=excluded.source,
-             model_id=excluded.model_id,mode=excluded.mode,updated_by=excluded.updated_by,updated_at=now()`,
+             model_id=excluded.model_id,effort=excluded.effort,mode=excluded.mode,updated_by=excluded.updated_by,updated_at=now()`,
           [
             ...[workspace, action.feature, action.enabled],
-            ...(follows[action.feature] ? ['provision', null] : [source, model]),
+            ...(follows[action.feature] ? ['provision', null, null] : [source, model, effort]),
             ...[mode, actor],
           ],
         );
@@ -126,6 +143,7 @@ async function save(actor: string, workspace: string, action: Extract<FeatureAct
         enabled: action.enabled,
         source,
         model_id: model,
+        effort,
         mode,
       };
       await syncMirrors(tx, workspace);
@@ -136,9 +154,16 @@ async function save(actor: string, workspace: string, action: Extract<FeatureAct
           enabled: current.enabled,
           source: current.source,
           model: current.model_id,
+          effort: current.effort,
           mode: current.mode,
         },
-        after: { enabled: next.enabled, source: next.source, model: next.model_id, mode: next.mode },
+        after: {
+          enabled: next.enabled,
+          source: next.source,
+          model: next.model_id,
+          effort: next.effort,
+          mode: next.mode,
+        },
       });
       return next;
     },
@@ -155,6 +180,7 @@ export async function featureSettings(actor: string, workspace: string, action: 
     async (tx) => {
       const member = await membership(tx, workspace, actor);
       if (member.role !== 'owner') throw new ClientError(403, 'denied');
+      if ((await effectivePool(tx)) === 'platform') throw new ClientError(409, 'aiManaged');
       await tx.query(
         `insert into ai_linked_settings (workspace_id,fallback,updated_by) values ($1,$2,$3)
          on conflict (workspace_id) do update set fallback=excluded.fallback,updated_by=excluded.updated_by,updated_at=now()`,

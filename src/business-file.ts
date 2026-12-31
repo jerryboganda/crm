@@ -99,6 +99,8 @@ export const exported = [
   'ai_usage',
   'ai_feature_settings',
   'ai_linked_settings',
+  'workspace_ai_routing',
+  'workspace_ai_feature_routing',
   'agent_profiles',
   'agent_test_cases',
   'agent_test_runs',

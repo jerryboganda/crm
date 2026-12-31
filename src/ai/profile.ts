@@ -7,7 +7,7 @@ import { limit } from '../limits.ts';
 import { publicOffers } from '../offers.ts';
 import { topicsInUse, wordColumns, wordFields } from './agent.ts';
 import { compose, type Draft, type DraftSource, type Facts } from './drafts.ts';
-import { featureRow, featureUsability } from './features.ts';
+import { featureNow } from './features.ts';
 import { settingsOf } from './gateway.ts';
 import { type AgentWords, dialects, faultIn, finished, greet, identify, voiceIn } from './greeting.ts';
 import { lookUp } from './lookup.ts';
@@ -141,8 +141,7 @@ function scopeOf(rows: Row[], id: string | null): ProfileScope {
   };
 }
 
-const connected = async (tx: Transaction) =>
-  (await featureUsability(tx, await featureRow(tx, 'profile_trial'))).usable;
+const connected = async (tx: Transaction) => (await featureNow(tx, 'profile_trial')).usable;
 
 async function read(
   tx: Transaction,

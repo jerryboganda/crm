@@ -11,6 +11,7 @@ import * as systems from './words/systems.ts';
 import * as learn from './words/learn.ts';
 import * as lessons from './words/lessons.ts';
 import * as platform from './words/platform.ts';
+import * as aiProviders from './words/ai-providers.ts';
 
 export const en = {
   ...entry.en,
@@ -24,6 +25,7 @@ export const en = {
   ...learn.en,
   ...lessons.en,
   ...platform.en,
+  ...aiProviders.en,
   // What the service goes by until its owner names it. A screen gets the present name from `useText`.
   brand: neutralNames.en,
   today: 'Today',
@@ -2657,7 +2659,7 @@ export const en = {
   aiSaveLimits: 'Save limits',
   aiLinkedTitle: 'Linked AI accounts',
   aiLinkedNote:
-    'A linked account is your own account with an AI service, such as OpenCode. You pay that service directly. Its use is separate from your AI calls in the plan.',
+    'A linked account is your own account with an AI service such as OpenCode, Claude Code, ChatGPT Codex, Cline or Kilo Code. You pay that service directly. Its use is separate from your AI calls in the plan.',
   aiLinkedNone: 'No AI account is linked yet.',
   aiLinkedDisconnected: 'The account was disconnected. Link it again to use the features that point to it.',
   aiLinkedAccount: 'Linked account',
@@ -2673,7 +2675,7 @@ export const en = {
   aiLinkKeyButton: 'Link key',
   aiLinkKeyHelp:
     'Create a key in OpenCode Console under API keys. We encrypt it and show only its last four characters.',
-  aiLinkConnected: 'The OpenCode account is linked.',
+  aiLinkConnected: 'The account is linked.',
   aiLinkedNeedsReconnect: 'The sign-in has ended. Sign in again or link a key to keep using this account.',
   aiLinkedPaused: 'OpenCode is paused for this business. Turn it back on to use its models.',
   aiLinkedPause: 'Pause OpenCode',
@@ -2687,10 +2689,10 @@ export const en = {
   aiMeterWeekly: 'Weekly limit',
   aiMeterMonthly: 'Monthly limit',
   aiMeterResets: 'Resets {time}',
-  aiLinkedSpend: 'Spent with OpenCode this month: {amount}',
+  aiLinkedSpend: 'Spent with linked accounts this month: {amount}',
   aiFeaturesTitle: 'Which AI does each feature use',
   aiFeaturesIntro:
-    'Choose what each feature uses and whether it is on. OpenCode use is not counted in your plan AI calls.',
+    'Choose what each feature uses and whether it is on. Linked account use is not counted in your plan AI calls.',
   aiFeatureSource: 'Source',
   aiSourceProvision: 'Our AI service',
   aiSourceOpenCode: 'OpenCode',
@@ -2721,9 +2723,9 @@ export const en = {
   aiFeatTranscribeHelp:
     'Turns recordings into words with a model that takes voice. The recording stays beside the words.',
   aiFeatUse: '{calls} times, {tokens} tokens',
-  aiFallback: 'Use our AI service when OpenCode fails',
+  aiFallback: 'Use our AI service when a linked account fails',
   aiFallbackHelp:
-    'When OpenCode is down, out of quota or refuses the key, try once with our connected service. Your monthly limits and plan AI calls then apply. Automatic answers and tests never use it.',
+    'When a linked account is down, out of quota or refuses the credential, try once with our connected service. Your monthly limits and plan AI calls then apply. Automatic answers and tests never use it.',
   aiSpending: 'Used this month',
   aiTokensUsed: '{used} of {cap} tokens',
   aiMinutesUsed: '{used} of {cap} minutes of audio',
@@ -5883,6 +5885,7 @@ export const ar: typeof en = {
   ...learn.ar,
   ...lessons.ar,
   ...platform.ar,
+  ...aiProviders.ar,
   attachments: 'الملفات الخاصة',
   chooseFile: 'اختر ملفًا',
   addFile: 'أضف ملفًا خاصًا',
@@ -8448,7 +8451,7 @@ export const ar: typeof en = {
   aiSaveLimits: 'حفظ الحدود',
   aiLinkedTitle: 'حسابات الذكاء الاصطناعي المرتبطة',
   aiLinkedNote:
-    'الحساب المرتبط هو حسابك أنت لدى خدمة ذكاء اصطناعي مثل OpenCode. تدفع لتلك الخدمة مباشرة، واستخدامه منفصل عن استدعاءات الذكاء الاصطناعي في خطتك.',
+    'الحساب المرتبط هو حسابك أنت لدى خدمة ذكاء اصطناعي مثل OpenCode أو Claude Code أو ChatGPT Codex أو Cline أو Kilo Code. تدفع لتلك الخدمة مباشرة، واستخدامه منفصل عن استدعاءات الذكاء الاصطناعي في خطتك.',
   aiLinkedNone: 'لم يُربط أي حساب ذكاء اصطناعي بعد.',
   aiLinkedDisconnected: 'فُصل الحساب. اربطه مجددًا لاستخدام الميزات التي تشير إليه.',
   aiLinkedAccount: 'الحساب المرتبط',
@@ -8481,7 +8484,7 @@ export const ar: typeof en = {
   aiLinkedSpend: 'المنفق على OpenCode هذا الشهر: \u2068{amount}\u2069',
   aiFeaturesTitle: 'أي ذكاء اصطناعي تستخدمه كل ميزة',
   aiFeaturesIntro:
-    'اختر ما تستخدمه كل ميزة وهل هي مفعّلة. استخدام OpenCode لا يُحسب ضمن استدعاءات الذكاء الاصطناعي في خطتك.',
+    'اختر ما تستخدمه كل ميزة وهل هي مفعّلة. استخدام الحساب المرتبط لا يُحسب ضمن استدعاءات الذكاء الاصطناعي في خطتك.',
   aiFeatureSource: 'المصدر',
   aiSourceProvision: 'خدمة الذكاء الاصطناعي لدينا',
   aiSourceOpenCode: 'OpenCode',
@@ -8509,9 +8512,9 @@ export const ar: typeof en = {
   aiFeatTranscribe: 'كتابة الرسائل الصوتية',
   aiFeatTranscribeHelp: 'يحوّل التسجيلات إلى كلمات بنموذج يستقبل الصوت. يبقى التسجيل بجانب الكلمات.',
   aiFeatUse: '{calls} مرة، {tokens} وحدة',
-  aiFallback: 'استخدم خدمتنا للذكاء الاصطناعي عند فشل OpenCode',
+  aiFallback: 'استخدم خدمتنا للذكاء الاصطناعي عند فشل حساب مرتبط',
   aiFallbackHelp:
-    'عندما يتعطل OpenCode أو تنفد حصته أو يرفض المفتاح، جرّب مرة واحدة عبر خدمتنا المتصلة. عندئذ تنطبق حدودك الشهرية واستدعاءات خطتك. أما الردود التلقائية والاختبارات فلا تنتقل إلى نموذج آخر.',
+    'عندما يتعطل حساب مرتبط أو تنفد حصته أو يرفض بيانات الدخول، جرّب مرة واحدة عبر خدمتنا المتصلة. عندئذ تنطبق حدودك الشهرية واستدعاءات خطتك. أما الردود التلقائية والاختبارات فلا تنتقل إلى نموذج آخر.',
   aiSpending: 'المستخدم هذا الشهر',
   aiTokensUsed: '{used} من {cap} وحدة نصية',
   aiMinutesUsed: '{used} من {cap} دقيقة صوت',

@@ -5,7 +5,7 @@ import { ClientError, uuid } from '../http.ts';
 import { languageOf } from '../inbound.ts';
 import { limit } from '../limits.ts';
 import { publicOffers } from '../offers.ts';
-import { featureRow, featureUsability } from './features.ts';
+import { featureNow } from './features.ts';
 import { compose, ifReachable, type Draft, type Facts } from './drafts.ts';
 import { settingsOf } from './gateway.ts';
 import { lookUp } from './lookup.ts';
@@ -40,7 +40,7 @@ export async function draftComment(actor: string, workspace: string, about: Abou
       const [asked] = rows;
       if (!asked) throw new ClientError(404, 'missing', { subject: about.comment });
       const settings = await settingsOf(tx);
-      const state = await featureUsability(tx, await featureRow(tx, 'draft_comment'));
+      const state = await featureNow(tx, 'draft_comment');
       if (!state.usable) throw new ClientError(409, state.reason ?? 'aiOff');
       if (!asked.text.trim()) throw new ClientError(409, 'nothingToAnswer');
       const { rows: said } = await tx.query<{ own: boolean; text: string }>(

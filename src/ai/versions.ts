@@ -28,12 +28,38 @@ export type Versions = {
 };
 export type Changed = Exclude<keyof Versions, 'set'>;
 
-/** The model behind a feature, from our own service or from a linked account. The name goes into the statement as SQL. */
-export const modelOf = (feature: string) =>
-  `coalesce((select concat_ws(' ',f.source,f.model_id) from ai_feature_settings f
+/**
+ * The operator's platform route for one feature, as SQL that reads the workspace's rows through row security.
+ * Tests follow the feature they test, so callers pass the feature that answers (`agent_reply`, `check_reply`).
+ */
+export const platformRouteSql = (feature: string) => ({
+  provider: `coalesce((select f.provider from workspace_ai_feature_routing f where f.feature=${feature}),
+    (select r.provider from workspace_ai_routing r where r.provider is not null),
+    (select d.default_provider from platform_ai_settings d where d.default_provider is not null))`,
+  model: `coalesce((select f.model_id from workspace_ai_feature_routing f where f.feature=${feature}),
+    (select r.model_id from workspace_ai_routing r where r.provider is not null),
+    (select d.default_model_id from platform_ai_settings d where d.default_provider is not null))`,
+  effort: `coalesce((select f.effort from workspace_ai_feature_routing f where f.feature=${feature}),
+    (select r.effort from workspace_ai_routing r where r.provider is not null),
+    (select d.default_effort from platform_ai_settings d where d.default_provider is not null))`,
+});
+/** Whether the operator's platform pool is in force for this workspace. */
+export const platformInForceSql = `(exists (select 1 from workspace_ai_routing r where r.pool='platform')
+  or (not exists (select 1 from workspace_ai_routing r where r.pool='own')
+    and (${platformRouteSql("'agent_reply'").provider}) is not null))`;
+/** The model behind a feature: the platform pool's route when it serves the workspace, else own linked account or provision. */
+export const modelOf = (feature: string) => {
+  const route = platformRouteSql(feature);
+  return `coalesce(
+    case when ${platformInForceSql} then
+      (select nullif(concat_ws(' ', 'platform', x.provider, x.model, x.effort), '')
+       from (select ${route.provider} provider, ${route.model} model, ${route.effort} effort) x
+       where x.provider is not null) end,
+    (select concat_ws(' ',f.source,f.model_id) from ai_feature_settings f
        where f.feature=${feature} and f.source<>'provision'),
-     (select max(concat_ws(' ',s.provider,s.endpoint,s.model)) from ai_services s
-       where s.purpose='text' and s.removed_at is null),'')`;
+    (select max(concat_ws(' ',s.provider,s.endpoint,s.model)) from ai_services s
+      where s.purpose='text' and s.removed_at is null),'')`;
+};
 
 export const versionsNow = async (tx: Transaction): Promise<Versions> => ({
   ...(

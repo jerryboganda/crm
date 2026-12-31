@@ -1,6 +1,8 @@
 import { z } from 'zod';
 import type { Transaction } from '../db.ts';
 import { freeModels } from './linked/opencode.ts';
+import type { Effort } from './linked/providers.ts';
+import { effectivePool, platformRoute, platformUsability } from './platform/routing.ts';
 
 /** Every AI feature an owner can route, with the old operation each replaces. */
 export const featureIds = [
@@ -16,6 +18,17 @@ export const featureIds = [
 export type FeatureId = (typeof featureIds)[number];
 export const featureSchema = z.enum(featureIds);
 
+/** Features that work on text through a linked provider; voice notes stay with the provision pool and OpenCode audio. */
+export const textFeatures: FeatureId[] = [
+  'draft_reply',
+  'draft_comment',
+  'check_reply',
+  'agent_reply',
+  'agent_test',
+  'calibration',
+  'profile_trial',
+];
+
 export type FeatureMode = 'silent' | 'on';
 export type FeatureRow = {
   feature: FeatureId;
@@ -24,6 +37,8 @@ export type FeatureRow = {
   source: string;
   /** Null for the provision pool, the linked provider's model id otherwise. */
   model_id: string | null;
+  /** Reasoning effort for a linked provider. Null leaves it to the provider. */
+  effort: Effort | null;
   /** Reply checks only. */
   mode: FeatureMode | null;
 };
@@ -36,6 +51,7 @@ export const defaultFeature = (feature: FeatureId): FeatureRow => ({
   enabled: startsOn.includes(feature),
   source: 'provision',
   model_id: null,
+  effort: null,
   mode: null,
 });
 
@@ -50,13 +66,13 @@ export const follows: Partial<Record<FeatureId, FeatureId>> = {
 
 export async function featureRows(tx: Transaction): Promise<FeatureRow[]> {
   const { rows } = await tx.query<FeatureRow>(
-    'select feature,enabled,source,model_id,mode from ai_feature_settings',
+    'select feature,enabled,source,model_id,effort,mode from ai_feature_settings',
   );
   const found = new Map(rows.map((row) => [row.feature, row]));
   const own = (feature: FeatureId) => found.get(feature) ?? defaultFeature(feature);
   return featureIds.map((feature) => {
-    const { source, model_id } = own(follows[feature] ?? feature);
-    return { ...own(feature), source, model_id };
+    const { source, model_id, effort } = own(follows[feature] ?? feature);
+    return { ...own(feature), source, model_id, effort };
   });
 }
 
@@ -69,9 +85,9 @@ export type Usability = { usable: boolean; reason: string | null };
 const purposeOf = (feature: FeatureId) => (feature === 'transcribe_voice' ? 'speech' : 'text');
 
 /**
- * Whether this row can run right now, whichever pool it names. `reason` is a ClientError code the screens already
- * know: aiOff when disabled, aiPaused for a paused pool, aiNotConnected without a service or account, aiKey for a
- * sign-in that ended, aiModel for a model that is gone or cannot do this feature.
+ * Whether this row can run right now on the workspace's own pool, whichever source it names. `reason` is a ClientError
+ * code the screens already know: aiOff when disabled, aiPaused for a paused pool, aiNotConnected without a service or
+ * account, aiKey for a sign-in that ended, aiModel for a model that is gone or cannot do this feature.
  */
 export async function featureUsability(tx: Transaction, row: FeatureRow): Promise<Usability> {
   if (!row.enabled) return { usable: false, reason: 'aiOff' };
@@ -90,53 +106,120 @@ export async function featureUsability(tx: Transaction, row: FeatureRow): Promis
     return { usable: true, reason: null };
   }
   // The pause on the AI page stops everything. A linked account can be paused by itself as well.
+  if (!row.model_id) return { usable: false, reason: 'aiModel' };
   const { rows: accounts } = await tx.query<{
     id: string;
     status: string;
-    paused_at: Date | null;
+    paused: boolean;
+    has: boolean;
+    audio: boolean;
+    tier: string | null;
   }>(
-    `select id,status,coalesce((select s.paused_at from ai_settings s),paused_at) paused_at
-     from linked_accounts where provider=$1`,
-    [row.source],
+    `select a.id,a.status,coalesce((select s.paused_at from ai_settings s),a.paused_at) is not null paused,
+       m.model_id is not null has,coalesce(m.audio,false) audio,m.tier
+     from linked_accounts a
+     left join linked_account_models m on m.workspace_id=a.workspace_id and m.account_id=a.id and m.model_id=$2
+     where a.provider=$1 order by a.priority,a.connected_at,a.id`,
+    [row.source, row.model_id],
   );
-  const account = accounts[0];
-  if (!account) return { usable: false, reason: 'aiNotConnected' };
-  if (account.paused_at) return { usable: false, reason: 'aiPaused' };
-  if (account.status === 'needs_reconnect') return { usable: false, reason: 'aiKey' };
-  if (account.status !== 'active') return { usable: false, reason: 'aiNotConnected' };
-  if (!row.model_id) return { usable: false, reason: 'aiModel' };
-  const { rows: models } = await tx.query<{ audio: boolean; tier: string }>(
-    'select audio,tier from linked_account_models where account_id=$1 and model_id=$2',
-    [account.id, row.model_id],
+  if (!accounts.length) return { usable: false, reason: 'aiNotConnected' };
+  const ready = accounts.filter((account) => account.status === 'active' && !account.paused);
+  const usable = ready.some(
+    (account) =>
+      account.has &&
+      !(account.tier === 'free' && !freeModels) &&
+      (row.feature !== 'transcribe_voice' || account.audio),
   );
-  const model = models[0];
-  if (!model) return { usable: false, reason: 'aiModel' };
-  if (model.tier === 'free' && !freeModels) return { usable: false, reason: 'aiModel' };
-  if (row.feature === 'transcribe_voice' && !model.audio) return { usable: false, reason: 'aiModel' };
-  return { usable: true, reason: null };
+  if (usable) return { usable: true, reason: null };
+  if (ready.length) return { usable: false, reason: 'aiModel' };
+  if (accounts.some((account) => account.status === 'active' && account.paused))
+    return { usable: false, reason: 'aiPaused' };
+  if (accounts.some((account) => account.status === 'needs_reconnect'))
+    return { usable: false, reason: 'aiKey' };
+  return { usable: false, reason: 'aiNotConnected' };
+}
+
+export type FeatureNow = {
+  feature: FeatureId;
+  enabled: boolean;
+  source: string;
+  model: string | null;
+  effort: Effort | null;
+  mode: FeatureMode | null;
+  usable: boolean;
+  reason: string | null;
+};
+
+/**
+ * What one feature runs on right now, whichever pool serves the workspace: the operator's platform routing while
+ * that pool is in force (every text feature is on when a route exists), else the workspace's own row.
+ */
+export async function featureNow(tx: Transaction, feature: FeatureId): Promise<FeatureNow> {
+  const row = await featureRow(tx, feature);
+  if (feature !== 'transcribe_voice' && (await effectivePool(tx)) === 'platform') {
+    const route = await platformRoute(tx, feature);
+    const mode = feature === 'check_reply' ? (row.mode ?? 'silent') : null;
+    if (!route)
+      return {
+        feature,
+        enabled: false,
+        source: 'platform',
+        model: null,
+        effort: null,
+        mode,
+        usable: false,
+        reason: 'aiNotConnected',
+      };
+    const state = await platformUsability(tx, route, feature);
+    return {
+      feature,
+      enabled: true,
+      source: route.provider,
+      model: route.model_id,
+      effort: route.effort,
+      mode,
+      usable: state.usable,
+      reason: state.reason,
+    };
+  }
+  const state = await featureUsability(tx, row);
+  return {
+    feature,
+    enabled: row.enabled,
+    source: row.source,
+    model: row.model_id,
+    effort: row.effort,
+    mode: row.mode,
+    usable: state.usable,
+    reason: state.reason,
+  };
 }
 
 /** What the agent may do now, from its feature row and its pool's pause. */
 export async function agentMode(tx: Transaction): Promise<'off' | 'drafts' | 'automatic'> {
-  const row = await featureRow(tx, 'agent_reply');
-  const state = await featureUsability(tx, row);
-  if (!state.usable) return 'off';
+  const now = await featureNow(tx, 'agent_reply');
+  if (!now.enabled || !now.usable) return 'off';
   const { rows } = await tx.query<{ automatic: boolean }>('select automatic from ai_settings');
   return rows[0]?.automatic ? 'automatic' : 'drafts';
 }
 
 /** How replies are checked now, whichever pool does it. */
 export async function checksNow(tx: Transaction) {
-  const row = await featureRow(tx, 'check_reply');
+  const now = await featureNow(tx, 'check_reply');
   return {
-    checks: row.enabled ? (row.mode ?? 'silent') : ('off' as const),
-    paused: (await featureUsability(tx, { ...row, enabled: true })).reason === 'aiPaused',
+    checks: now.enabled ? (now.mode ?? 'silent') : ('off' as const),
+    paused: now.reason === 'aiPaused',
   };
 }
 
 /** Whether a feature may be used through our provision pool right now (the legacy `drafts`/`voice` meaning). */
 export async function provisionReady(tx: Transaction, feature: FeatureId) {
   return (
-    await featureUsability(tx, { ...(await featureRow(tx, feature)), source: 'provision', model_id: null })
+    await featureUsability(tx, {
+      ...(await featureRow(tx, feature)),
+      source: 'provision',
+      model_id: null,
+      effort: null,
+    })
   ).usable;
 }
