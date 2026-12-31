@@ -1,7 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import { expect, test } from '@playwright/test';
 import { en } from '../app/language';
-import { draftOf, fakeAi } from './fake-ai';
+import { draftOf, type FakeAi, fakeAi } from './fake-ai';
 import { fakeMeta, type MetaPage } from './fake-meta';
 import { commentNews, digits, signedBy, type Words } from './meta-comments';
 import { liveShops } from './live-shop';
