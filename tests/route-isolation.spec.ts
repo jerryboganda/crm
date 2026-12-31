@@ -89,6 +89,8 @@ const table: Record<string, Entry> = {
   'POST case-categories': ['business'],
   'GET cases': ['business', { ask: ['view=open'], shows: true }],
   'POST cases': ['business'],
+  'GET calls': ['business', { shows: true }],
+  'POST calls': ['business'],
   'POST catalogue/import': ['business'],
   'GET channels': ['business'],
   'POST channels': ['business'],
@@ -144,6 +146,8 @@ const table: Record<string, Entry> = {
   'GET links': ['business', { shows: true }],
   'POST links': ['business'],
   'GET live': ['business'],
+  // Microsoft sends the person back here. Whoever is not signed in lands on the settings, which ask them to.
+  'GET microsoft/callback': ['public'],
   'GET live/counts': ['business'],
   'POST live/seen': ['business'],
   'GET logos/[workspace]/[id]': ['public', { at: { workspace: '{workspace}', id: '{image}' } }],
@@ -465,6 +469,7 @@ const kinds: Record<string, string> = {
   'workspace lastMessage': 'sent',
   'case-categories id': 'category',
   'channels id': 'channel',
+  'calls id': 'call',
   'charges/invoices id': 'invoice',
   'contacts/[id] id': 'identity',
   'custom-fields id': 'field',
@@ -488,7 +493,18 @@ const kinds: Record<string, string> = {
   'workspace id': 'planned',
 };
 /** Fields that hold an id of the browser's own making, or one that names no record of the business. */
-const free = new Set(['request', 'colour', 'accent', 'plan', 'device', 'token', 'state', 'signIn', 'notice']);
+const free = new Set([
+  'request',
+  'colour',
+  'accent',
+  'plan',
+  'device',
+  'token',
+  'state',
+  'signIn',
+  'notice',
+  'clientId',
+]);
 /** Fields for a person, whose id is not a uuid. */
 const people = new Set([
   'member',
@@ -566,6 +582,8 @@ const particular: Record<string, Record<string, unknown>> = {
   'ai/profile restore': { version: 1 },
   'broadcasts save': audience,
   'broadcasts preview': audience,
+  'calls answer': { sdp: 'v=0 a browser that answers' },
+  'calls call': { sdp: 'v=0 a browser that calls' },
   'cases update': { due: undefined },
   'channels connect-telegram': { token: `1234567:${'a'.repeat(35)}` },
   'charges/invoices save': { lines: [{ market: 'GB', category: 'marketing', quantity: 1, amount: '1' }] },
@@ -740,7 +758,7 @@ async function customerOf(home: Shop, by: User, mark: string, team?: string): Pr
     },
     ...{ planned: id(), account: id(), identity: id(), merge: id() },
     ...{ writer: by.id, judged: id(), answered: id(), drawn: id(), unread: id(), agreement: id() },
-    ...{ event: id(), decision: id() },
+    ...{ event: id(), decision: id(), call: id() },
   };
   const at = home.id;
   const [{ channel, integration, category, post, label, guide, rule }] = await home.query<Ids>(
@@ -777,6 +795,11 @@ async function customerOf(home: Shop, by: User, mark: string, team?: string): Pr
       direction: 'incoming',
       text: `${mark} question`,
     },
+  });
+  // A call this person took, so that the calls route has a customer to name.
+  await own(at, 'calls', {
+    ...{ id: ids.call, channel_id: channel, conversation_id: ids.conversation, provider_id: ids.call },
+    ...{ direction: 'incoming', state: 'answered', person: by.id },
   });
   // Earlier replies, one for each list of what was checked: confirmed and answered, drawn, and read without a finding.
   const sentAt = new Date(Date.now() - 60_000);
@@ -1442,6 +1465,12 @@ const otherwise: Record<string, string> = {
   'POST broadcasts save audience.product': '409 broadcastChanged',
   'POST broadcasts save audience.stages.0': '409 broadcastChanged',
   'POST broadcasts test contact': '409 noChatHere',
+  // Another business's call is not there to be taken, and passing on or ending it does nothing.
+  'POST calls answer id': '409 callTaken',
+  'POST calls ask conversation': '409 callSetup',
+  'POST calls call conversation': '409 callSetup',
+  'POST calls end id': '200',
+  'POST calls pass id': '200',
   'POST cases open category': '409 categoryHidden',
   'POST cases update category': '409 categoryHidden',
   'POST channels renew-page channel': '409 signInOff',
@@ -1659,6 +1688,7 @@ const ofOneChat = new Set([
     'agreement',
     'event',
     'decision',
+    'call',
   ],
 ]);
 
@@ -1766,6 +1796,11 @@ test('PH-W7 · a supervisor and a rep reach nothing of another team through any 
       Object.entries({
         'POST contacts/[id] remove-identity id': '409 verifiedIdentity',
         'POST conversations/[id]/presence by hand 2 in the address': '200',
+        'POST calls answer id': '409 callTaken',
+        'POST calls ask conversation': '409 callSetup',
+        'POST calls call conversation': '409 callSetup',
+        'POST calls end id': '200',
+        'POST calls pass id': '200',
         'POST live/seen  messages.0.id': '200',
         'POST workspace quote account': '200',
         'POST workspace read-notices conversation': '200',

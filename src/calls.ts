@@ -13,6 +13,7 @@ import { onDuty } from './next-person.ts';
 import { routeConversation } from './routing.ts';
 import { open, seal } from './vault.ts';
 import { hookOn, numberOf } from './whatsapp-number.ts';
+import { seen } from './views.ts';
 
 /** Meta gives 30 to 60 seconds to answer. After this nobody is rung any more. */
 const ringSeconds = 90;
@@ -473,6 +474,8 @@ export async function readCalls(actor: string, workspace: string) {
       if (call.mine || call.first || (ready && wait === 0)) calls.push(call);
       else if (ready) ringIn = Math.min(ringIn ?? wait, wait);
     }
+    // The ringing box shows the customer by name, which leaves a line about who looked.
+    for (const call of calls) await seen(tx, workspace, actor, 'conversation', call.conversation);
     return { on: lines.length > 0, calls, ringIn };
   });
 }
