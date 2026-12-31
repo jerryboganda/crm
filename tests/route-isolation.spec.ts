@@ -1473,6 +1473,8 @@ const otherwise: Record<string, string> = {
   'POST calls pass id': '200',
   'POST cases open category': '409 categoryHidden',
   'POST cases update category': '409 categoryHidden',
+  // Another business's line is not one this business has.
+  'POST channels channel-calls id': '409 callSetup',
   'POST channels renew-page channel': '409 signInOff',
   'POST channels sign-in-whatsapp channel': '409 signInOff',
   'POST comments private draft': '200',
