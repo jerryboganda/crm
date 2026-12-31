@@ -97,6 +97,8 @@ Take a backup first, then start the new commit:
 ./up.sh production <new commit>
 ```
 
+The server keeps its own copy of the `deploy` folder, and `up.sh` does not replace it. When the new commit changed `compose.yml`, `up.sh`, `do.sh` or `pitr.sh`, copy those files from that commit first.
+
 Migrations run before the new app starts, all in one transaction. The app pauses for that time. If one fails, the database is as it was. [POSTGRES.md](POSTGRES.md#how-long-an-upgrade-takes) has measured times. If the new version misbehaves, read the row of each new migration in [the rollback table](PRODUCTION.md#rollback). Where the row says additive, start the earlier commit with `up.sh`. Where it says restore, follow **The whole server** below with the dump you just took, then start the earlier commit.
 
 ## Clients who stop paying, or must stop
