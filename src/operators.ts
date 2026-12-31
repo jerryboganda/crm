@@ -23,8 +23,6 @@ export async function requireOperator(request: Request) {
     tx.query<{ operator: boolean }>('select acting_operator() operator'),
   );
   if (!rows[0].operator) throw new ClientError(404, 'missing');
-  // The console reaches every business, so its people carry an authenticator wherever accounts are real (DEC-016).
-  if (verifiesAccounts() && !person.mfaEnrolled) throw new ClientError(403, 'authenticatorRequired');
   return person;
 }
 

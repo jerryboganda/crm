@@ -4,7 +4,7 @@
 
 ## Open your business
 
-1. Open the link you were given, create your account and set up an authenticator app. Save the recovery codes somewhere else than your phone.
+1. Open the link you were given, and create your account.
 2. Follow **Set up your workspace**. Each step is saved, and you can press **Finish later**.
 3. Choose what a customer gets after paying: **A product or service**, or **Access to a course or account**.
 4. Add your items under **Catalogue**, one by one or from a file.

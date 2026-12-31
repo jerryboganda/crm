@@ -39,7 +39,7 @@ Only `app` and `chat` join the network of the reverse proxy. No container opens 
 
 6. Point the proxy at `crm-app:3000` for the app and `crm-chat:3000` for the message server. Turn off response buffering for `/api/live`.
 7. Open `/api/health` and `/api/health/work`. Both must answer 200. The first also names the commit that is running, as `revision`. The second one reports `backup` until the first backup outside the server succeeds.
-8. Make a link for yourself, open it, create your account. Then make it an operator. An operator is asked to set up an authenticator before anything opens. Keep the recovery codes in a password manager.
+8. Make a link for yourself, open it, create your account. Then make it an operator. Set up an authenticator when the pop-up offers it: this account reaches every client. Keep the recovery codes in a password manager.
 
    ```bash
    ./do.sh production exec keeper node scripts/operator.mjs invite operator@example.com
@@ -105,7 +105,7 @@ Reminders and the seven days after the end run by themselves. Automatic work the
 
 ## Backups
 
-**This installation keeps no backups** (decision DEC-017, 30 December 2026). The deployment sets `CRM_BACKUPS=off`: nothing is copied, nothing can be restored, and the keeper only watches the service. `CRM_BACKUPS=on` in `env/compose.env` brings back what this section describes. With backups off, `docker compose exec keeper node scripts/keeper.mjs erase --every-copy` removes the copies made before.
+**This installation keeps no nightly backups** (decision DEC-017, 30 December 2026). The deployment sets `CRM_BACKUPS=off`: nothing is copied by the keeper, nothing can be restored from it, and the keeper only watches the service. `CRM_BACKUPS=on` in `env/compose.env` brings back what this section describes. With backups off, `docker compose exec keeper node scripts/keeper.mjs erase --every-copy` removes the copies made before.
 
 The keeper works every night at `CRM_BACKUP_HOUR`, in UTC. It writes both databases and both file stores to `CRM_BACKUP_REMOTE`, encrypted before they leave, and reads each dump back to compare it.
 
@@ -143,7 +143,7 @@ The same list stands in the service console with who was told. Businesses do not
 
 ## Going back to a chosen minute
 
-Both databases write their change log to their own volume at least every minute, and `pitr` and `chat-pitr` keep a base copy from each of the last three days. So a mistake or a bad release can be undone to any minute of those days. **This lives on the same server.** If the server is lost, only the nightly backup in an outside place brings anything back. Uploaded files are not covered: they come back from the nightly backup.
+Both databases write their change log to their own volume at least every minute, and `pitr` and `chat-pitr` keep a base copy from each of the last three days. So a mistake or a bad release can be undone to any minute of those days. **This lives on the same server.** If the server is lost, only the nightly backup in an outside place brings anything back, and this installation keeps none (DEC-017). Uploaded files are not covered: they come back from the nightly backup.
 
 Look first, beside the live database (the time is in UTC):
 

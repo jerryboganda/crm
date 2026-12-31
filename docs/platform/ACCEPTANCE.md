@@ -31,7 +31,7 @@ These tests use stand-ins for the mail server, the card provider and the assista
 
 The automated tests make their own. For checks by hand, on the staging installation only:
 
-1. On the server, run `operator.mjs invite operator@example.test`, open the link, run `operator.mjs add operator@example.test`, then open `/operator` and set up the authenticator it asks for ([OPERATIONS.md](../OPERATIONS.md) has the full command).
+1. On the server, run `operator.mjs invite operator@example.test`, open the link, run `operator.mjs add operator@example.test`, then open `/operator` and set up an authenticator from the pop-up ([OPERATIONS.md](../OPERATIONS.md) has the full command).
 2. In **Approvals and payments**, add two owner contacts, `owner-one@example.test` and `owner-two@example.test`.
 3. Bring in two businesses with names that are easy to confuse, **Example Training Centre** and **Example Training Center**, each with a trial and its own contact.
 4. Use these two for T03: ask each assistant for "the training centre" and check that it asks which one.

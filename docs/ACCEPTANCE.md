@@ -12,7 +12,7 @@ Generated from [the brief](BRIEF.md) and [the evidence ledger](requirement-evide
 - [ ] **S1.03 Brand and configuration** · implemented / fixture
   - [ ] [S1.03/01](BRIEF.md#L123) Change logo, colours, sender, locale, currency, working week and a verified custom domain for one business.
   - [ ] [S1.03/02](BRIEF.md#L123) The other stays unchanged.
-- [ ] **S1.04 Identity and staff access** · implemented / fixture
+- [ ] **S1.04 Identity and staff access** · partial / fixture
   - [ ] [S1.04/01](BRIEF.md#L127) Use one login, MFA for privileged roles and explicit workspace switching.
   - [ ] [S1.04/02](BRIEF.md#L127) Revoke an employee and verify active sessions lose access immediately.
 - [ ] **S1.05 Isolation across records** · implemented / fixture

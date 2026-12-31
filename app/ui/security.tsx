@@ -2,6 +2,7 @@
 
 import Link from 'next/link';
 import { useEffect, useState } from 'react';
+import { Dialog } from './dialog';
 import { EntryFrame, EntryNote, EntryState, SecretField, Work } from './entry';
 import { Fold } from './fold';
 import { Icon } from './icons';
@@ -15,9 +16,7 @@ export function AuthenticatorSettings() {
   const t = useText();
   const { flags, snapshot, notify, setMfa } = useSession();
   if (!(flags.emailRecovery || flags.links) || !snapshot) return null;
-  const { enrolled, operator } = snapshot.rights;
-  // Owners, managers and operators have to have one, so they can swap it but not switch it off.
-  const required = operator || snapshot.workspaces.some(({ role }) => role === 'owner' || role === 'manager');
+  const { enrolled } = snapshot.rights;
   return (
     <section className="panel stack">
       <div className="panel-head">
@@ -53,19 +52,51 @@ export function AuthenticatorSettings() {
               onDone={() => setMfa('mfaRequired')}
             />
           </Fold>
-          {!required && (
-            <Fold label={t.authenticatorTurnOff} icon="lock" name="authenticator">
-              <CodeForm
-                help={t.authenticatorTurnOffHelp}
-                go={t.authenticatorTurnOff}
-                danger
-                onDone={() => notify('saved')}
-              />
-            </Fold>
-          )}
+          <Fold label={t.authenticatorTurnOff} icon="lock" name="authenticator">
+            <CodeForm
+              help={t.authenticatorTurnOffHelp}
+              go={t.authenticatorTurnOff}
+              danger
+              onDone={() => notify('saved')}
+            />
+          </Fold>
         </div>
       )}
     </section>
+  );
+}
+
+/** Put to whoever has none at every sign-in. Closing it is always fine. */
+export function AuthenticatorAsk() {
+  const t = useText();
+  const { flags, snapshot, setMfa } = useSession();
+  const [closed, setClosed] = useState<string>();
+  const since = snapshot?.rights.signedIn;
+  if (!(flags.emailRecovery || flags.links) || !since || snapshot.rights.enrolled) return null;
+  // Once closed it stays closed until the next sign-in, through reloads too.
+  if (closed === since || localStorage.getItem('authenticator-asked') === since) return null;
+  const close = () => {
+    localStorage.setItem('authenticator-asked', since);
+    setClosed(since);
+  };
+  return (
+    <Dialog title={t.authenticatorAskTitle} onClose={close} className="authenticator-ask">
+      <p>{t.authenticatorAsk}</p>
+      <div className="row row-end">
+        <button className="quiet" autoFocus onClick={close}>
+          {t.callLater}
+        </button>
+        <button
+          className="primary"
+          onClick={() => {
+            close();
+            setMfa('mfaRequired');
+          }}
+        >
+          {t.mfaRequired}
+        </button>
+      </div>
+    </Dialog>
   );
 }
 

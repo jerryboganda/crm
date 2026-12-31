@@ -17,6 +17,7 @@ import { LegalLinks } from './legal';
 import { fill, usePreferences, useText } from './preferences';
 import { QrCode } from './qr-code';
 import { Save } from './save';
+import { AuthenticatorAsk } from './security';
 import { useSession, type MfaStep } from './session';
 import { ThreadLine, ThreadLoader } from './thread-line';
 
@@ -87,10 +88,16 @@ export function Gate({
       />
     );
   if (link) return <Invitation link={link} onDone={() => setLink(undefined)} />;
-  if (operator) return children;
-  if (snapshot.suspended && !setup) return <OnHold about={snapshot.suspended} />;
-  if (setup || !snapshot.active) return <Setup optional={!!snapshot.active} />;
-  return children;
+  const signedIn = (page: ReactNode) => (
+    <>
+      {page}
+      <AuthenticatorAsk />
+    </>
+  );
+  if (operator) return signedIn(children);
+  if (snapshot.suspended && !setup) return signedIn(<OnHold about={snapshot.suspended} />);
+  if (setup || !snapshot.active) return signedIn(<Setup optional={!!snapshot.active} />);
+  return signedIn(children);
 }
 
 function Entry({ children, wide = false }: { children: ReactNode; wide?: boolean }) {
@@ -118,12 +125,10 @@ type Enrolment = { address: string; key: string; backupCodes: string[] };
 
 function Authenticator({ step }: { step: MfaStep }) {
   const t = useText();
-  const { snapshot, submit, post, busy, refresh, setMfa } = useSession();
+  const { submit, post, busy, refresh, setMfa } = useSession();
   const signOut = useSignOut();
   const [enrolment, setEnrolment] = useState<Enrolment>();
   const enrolling = step === 'mfaRequired' && !enrolment;
-  // With nothing behind it, the step was asked for by the server. The only way round it is to leave.
-  const forced = step === 'mfaRequired' && !snapshot;
   return (
     <Entry>
       <form
@@ -168,21 +173,10 @@ function Authenticator({ step }: { step: MfaStep }) {
         <Save className="primary wide">
           {step === 'mfaSignIn' ? t.signOut : enrolling ? t.mfaRequired : t.mfaVerify}
         </Save>
-        {forced ? (
-          <button
-            className="quiet"
-            type="button"
-            disabled={busy}
-            onClick={() => void signOut().then(() => setMfa(undefined))}
-          >
-            {t.signOut}
+        {step !== 'mfaSignIn' && (
+          <button className="quiet" type="button" disabled={busy} onClick={() => setMfa(undefined)}>
+            {step === 'challenge' ? t.useAnother : t.cancel}
           </button>
-        ) : (
-          step !== 'mfaSignIn' && (
-            <button className="quiet" type="button" disabled={busy} onClick={() => setMfa(undefined)}>
-              {step === 'challenge' ? t.useAnother : t.cancel}
-            </button>
-          )
         )}
       </form>
     </Entry>
@@ -405,8 +399,7 @@ function SignIn({
         await refresh(await take(link));
       } catch (error) {
         await refresh('');
-        // The invitation is still good once the authenticator is set up.
-        if (!(error instanceof Error && error.message === 'mfaRequired')) onLinkDone();
+        onLinkDone();
         throw error;
       }
       onLinkDone();

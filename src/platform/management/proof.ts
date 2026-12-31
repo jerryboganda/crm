@@ -4,7 +4,7 @@ import { verifiesAccounts } from '../../config.ts';
 import { ClientError } from '../../http.ts';
 import { limit } from '../../limits.ts';
 
-/** Asked again for each decision that opens a door: the password, and the code where accounts have authenticators. */
+/** Asked again for each decision that opens a door: the password, and the code of whoever has an authenticator. */
 export const proofShape = z
   .object({
     password: z.string().min(1).max(128),
@@ -23,8 +23,7 @@ type Person = Pick<Awaited<ReturnType<typeof requireUser>>, 'id' | 'mfaEnrolled'
 
 export async function freshProof(headers: Headers, person: Person, proof: Proof): Promise<Proved> {
   await limit('authenticator', person.id);
-  const coded = verifiesAccounts();
-  if (coded && !person.mfaEnrolled) throw new ClientError(403, 'authenticatorRequired');
+  const coded = verifiesAccounts() && person.mfaEnrolled;
   if (coded && !proof.code) throw new ClientError(403, 'proofRefused');
   const { api } = await auth();
   try {

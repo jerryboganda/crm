@@ -4,7 +4,7 @@ Every screen named here is in the service console.
 
 ## Before the first client
 
-1. **Set up your authenticator.** Where accounts are verified, the service console asks for it before it shows anything, and a decision that opens a door asks for your password and a code.
+1. **Set up your authenticator.** It is not compulsory; a pop-up offers it at every sign-in until it is on. Use it, because this account reaches every client. A decision that opens a door asks for your password, and for a code if you have an authenticator.
 2. **Rules and costs.** Write the six client rules in English and Arabic ([RULES_TEMPLATE.md](RULES_TEMPLATE.md)), save, then confirm the version. Set how long an approval lasts, the longest trial, the monthly ceiling for each currency, the support contact and hours, the incident lead and who they escalate to. Enter your costs and mark estimates.
 3. **Connected assistants.** Add one assistant for each program ([CONNECTORS.md](CONNECTORS.md)).
 4. Run the acceptance cases on staging, then turn on **Allow approved changes** there, and only later in production.

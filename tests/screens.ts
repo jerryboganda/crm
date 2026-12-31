@@ -120,3 +120,9 @@ export async function checkScreen(page: Page, name: string, shot: (file: string)
   await page.setViewportSize({ width: 1280, height: 800 });
   await page.waitForFunction(() => innerWidth === 1280);
 }
+
+/** Closes the sign-in pop-up about the authenticator whenever it is in the way, for a test about something else. */
+export const notNow = (page: import('@playwright/test').Page) =>
+  page.addLocatorHandler(page.locator('dialog.authenticator-ask'), (box) =>
+    box.locator('button.quiet').click(),
+  );

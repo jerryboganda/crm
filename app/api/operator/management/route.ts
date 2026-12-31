@@ -22,10 +22,13 @@ export function GET(request: Request) {
   return jsonRoute(async () => {
     const person = await here(request);
     const { view, ...query } = Object.fromEntries(new URL(request.url).searchParams);
-    if (view === 'consent') return consentView(query);
+    // A code is asked for only from somebody who has set an authenticator up.
+    const asked = <T extends object>(shown: T) =>
+      'needsCode' in shown ? { ...shown, needsCode: shown.needsCode && person.mfaEnrolled } : shown;
+    if (view === 'consent') return asked(await consentView(query));
     const found = views.find((one) => one === view);
     if (!found) throw new ClientError(400, 'invalid');
-    return readManagement(person.id, found, query);
+    return asked(await readManagement(person.id, found, query));
   });
 }
 

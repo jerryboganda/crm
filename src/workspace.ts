@@ -321,6 +321,7 @@ async function snapshotOf(
     verifiedEmail,
     only,
     enrolled = false,
+    signIn,
   }: {
     order?: string;
     verifiedEmail?: string;
@@ -351,7 +352,11 @@ async function snapshotOf(
       : (workspaces.find(({ id }) => !stopOf(id)) ?? workspaces[0]);
     // At a client's own address a stranger gets an empty account, not an error page.
     if (workspace && !active && !only) throw new ClientError(403, 'denied');
-    const rights = { enrolled, ...(await rightsOf(directory, actor, verifiedEmail)) };
+    const rights = {
+      enrolled,
+      signedIn: signIn && new Date(signIn.createdAt).toISOString(),
+      ...(await rightsOf(directory, actor, verifiedEmail)),
+    };
     const nothing = { workspaces, active: null, viewer: actor, invited, rights };
     if (!active) return { ...nothing, suspended: null };
     const stop = stopOf(active.id);

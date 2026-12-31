@@ -47,7 +47,7 @@ Run `npm run worker` beside the app with the same settings. It sets up message a
 
 ## Operators
 
-An operator is an ordinary verified account with an authenticator, added on the server. It is asked to set one up before anything opens, because this account reaches every client:
+An operator is an ordinary verified account, added on the server. Its authenticator is not compulsory (DEC-018), but set one up, because this account reaches every client:
 
 ```bash
 npm run operator -- add person@example.com

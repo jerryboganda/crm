@@ -50,7 +50,7 @@ export const en = {
   signIn: 'Sign in',
   mfaRequired: 'Set up an authenticator',
   mfaWhy:
-    'Your account protects customer records. You sign in with your password and a code from an app on your phone, such as Google Authenticator.',
+    'Once this is on, you sign in with your password and a code from an app on your phone, such as Google Authenticator. You can turn it off in Settings.',
   mfaSignIn: 'Sign in again with your authenticator',
   mfaCode: 'Authenticator or recovery code',
   mfaKey: 'Enter this setup key in your authenticator app.',
@@ -897,6 +897,9 @@ export const en = {
   authenticatorOn: 'Your sign-in asks for a code from your authenticator.',
   authenticatorOff:
     'Optional. Add a code from an authenticator app to every sign-in, so a stolen password is not enough to get in.',
+  authenticatorAskTitle: 'Protect your account',
+  authenticatorAsk:
+    'Add a code from an authenticator app to your sign-in, so a stolen password is not enough to get in. You can also do this later in Settings.',
   authenticatorTurnOff: 'Turn off authenticator',
   authenticatorTurnOffHelp:
     'After this, your password alone opens your account. Your other sessions are signed out.',
@@ -5900,7 +5903,7 @@ export const ar: typeof en = {
   signIn: 'تسجيل الدخول',
   mfaRequired: 'إعداد تطبيق المصادقة',
   mfaWhy:
-    'حسابك يحمي بيانات العملاء. تسجّل الدخول بكلمة المرور ورمز من تطبيق على هاتفك، مثل Google Authenticator.',
+    'بعد تفعيله تسجّل الدخول بكلمة المرور ورمز من تطبيق على هاتفك، مثل Google Authenticator. يمكنك إيقافه من الإعدادات.',
   mfaSignIn: 'سجّل الدخول مجدداً باستخدام تطبيق المصادقة',
   mfaCode: 'رمز المصادقة أو رمز الاسترداد',
   mfaKey: 'أدخل مفتاح الإعداد هذا في تطبيق المصادقة.',
@@ -6739,6 +6742,9 @@ export const ar: typeof en = {
   authenticatorOn: 'يطلب تسجيل الدخول رمزًا من تطبيق المصادقة.',
   authenticatorOff:
     'اختياري. أضف رمزًا من تطبيق المصادقة إلى كل تسجيل دخول، فلا تكفي كلمة مرور مسروقة للدخول.',
+  authenticatorAskTitle: 'احمِ حسابك',
+  authenticatorAsk:
+    'أضف رمزًا من تطبيق المصادقة إلى تسجيل الدخول، فلا تكفي كلمة مرور مسروقة للدخول. يمكنك فعل ذلك لاحقًا من الإعدادات.',
   authenticatorTurnOff: 'إيقاف تطبيق المصادقة',
   authenticatorTurnOffHelp: 'بعد ذلك تكفي كلمة المرور وحدها لفتح حسابك. تنتهي جلساتك الأخرى.',
   authenticatorReplace: 'استبدال تطبيق المصادقة',

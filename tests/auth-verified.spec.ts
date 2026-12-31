@@ -5,7 +5,7 @@ import { expect, test } from '@playwright/test';
 import { base32 } from '@better-auth/utils/base32';
 import { createOTP } from '@better-auth/utils/otp';
 import { ar, en } from '../app/language';
-import { checkScreen } from './screens';
+import { checkScreen, notNow } from './screens';
 
 const mailbox = process.env.CRM_TEST_AUTH_MAIL_DIR!;
 const email = 'verified-owner@example.test';
@@ -24,6 +24,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
   test.setTimeout(60_000);
   const origin = process.env.CRM_TEST_ORIGIN!;
   const password = 'first-long-test-password';
+  await notNow(page);
   const newPassword = 'second-long-test-password';
   const outsideFixture = await page.request.post('/api/auth/sign-up/email', {
     headers: { origin },
@@ -69,11 +70,9 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
     const created = await create();
     expect(created.ok()).toBeTruthy();
     const { id: workspace } = await created.json();
-    // The new business makes its owner, and an owner sees nothing before setting up an authenticator.
-    const early = await second.request.get('/api/workspace');
-    expect([early.status(), (await early.json()).error]).toEqual([403, 'mfaRequired']);
+    expect((await second.request.get('/api/workspace')).ok()).toBeTruthy();
     await page.goto('/settings');
-    await expect(page.getByRole('heading', { name: 'Set up an authenticator' })).toBeVisible();
+    await page.getByRole('button', { name: 'Set up an authenticator' }).click();
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Set up an authenticator' }).click();
     const key = await page.getByLabel('Enter this setup key in your authenticator app.').textContent();
@@ -127,6 +126,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
     const agent = await browser.newContext({ baseURL: origin });
     try {
       const staff = await agent.newPage();
+      await notNow(staff);
       await staff.request.post('/api/auth/sign-up/email', {
         headers: { origin },
         data: { email: agentEmail, name: 'Invited agent', password },
@@ -175,6 +175,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
     expect((await second.request.get('/api/workspace')).status()).toBe(401);
     expect((await page.request.get('/api/workspace')).ok()).toBeTruthy();
     const recovery = await second.newPage();
+    await notNow(recovery);
     await recovery.goto('/today');
     await recovery.getByRole('button', { name: 'Forgot password?' }).click();
     await recovery.getByLabel('Email').fill(email);
@@ -309,7 +310,7 @@ test('S1.04 · replacing or resetting an authenticator ends sessions and asks fo
     await replace.getByRole('button', { name: 'Replace authenticator' }).click();
     await expect(page.getByRole('heading', { name: 'Set up an authenticator' })).toBeVisible();
     expect((await secondDevice.request.get('/api/workspace')).status()).toBe(401);
-    expect((await page.request.get('/api/workspace')).status()).toBe(403);
+    expect((await page.request.get('/api/workspace')).ok()).toBeTruthy();
     await page.getByLabel('Password', { exact: true }).fill(password);
     await page.getByRole('button', { name: 'Set up an authenticator' }).click();
     const key = await page.getByLabel('Enter this setup key in your authenticator app.').textContent();
@@ -346,8 +347,7 @@ test('S1.04 · replacing or resetting an authenticator ends sessions and asks fo
     await expect(page.getByText('Saved', { exact: true })).toBeVisible();
     expect((await colleague.request.get('/api/workspace')).status()).toBe(401);
     await send(colleague.request, '/api/auth/sign-in/email', { email: manager, password });
-    const refused = await colleague.request.get('/api/workspace');
-    expect([refused.status(), (await refused.json()).error]).toEqual([403, 'mfaRequired']);
+    expect((await colleague.request.get('/api/workspace')).ok()).toBeTruthy();
 
     if (process.env.CRM_TEST_OWNER_URL) {
       const operators = (...args: string[]) =>
@@ -362,8 +362,7 @@ test('S1.04 · replacing or resetting an authenticator ends sessions and asks fo
       expect([after.status, after.stdout.includes(owner)]).toEqual([0, false]);
       expect(operators('add', manager)).toMatchObject({ status: 0 });
       expect(operators('list').stdout).toContain(manager);
-      const refused = await colleague.request.get('/api/operator');
-      expect([refused.status(), (await refused.json()).error]).toEqual([403, 'mfaRequired']);
+      expect((await colleague.request.get('/api/operator')).ok()).toBeTruthy();
       await enrol(colleague.request);
       expect((await colleague.request.get('/api/operator')).ok()).toBeTruthy();
       const console = await colleague.newPage();
