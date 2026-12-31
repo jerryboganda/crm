@@ -617,7 +617,10 @@ test('PH-R1 · a total is saved for each day after it ends on the clock of the b
   // The worker fills in what it missed, at most a month of it, and then has nothing left to do.
   const work = async () => {
     await runOnce(['days']);
-    await runJobs({ 'day.save': handlers['day.save'] });
+    // Shared PostgreSQL runs may have earlier test workspaces queued ahead of this one (batch size is 16).
+    for (let round = 0; round < 40 && (await due()).length; round++) {
+      if (!(await runJobs({ 'day.save': handlers['day.save'] }))) break;
+    }
   };
   await asOwner("delete from report_snapshots where workspace_id=$1 and kind='day'", [shop.id]);
   const ago = (days: number) => Temporal.Now.plainDateISO('UTC').subtract({ days }).toString();

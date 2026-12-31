@@ -251,17 +251,20 @@ for (const [locale, t] of languages)
       for (const order of body.orders) order.expires_at = new Date(Date.now() - 60_000).toISOString();
       await route.fulfill({ response: answer, json: body });
     });
-    await page.reload();
-    await button(page, t.summary).click();
-    await expect(summary).toContainText(
-      fill(t.offerEnded, { time: '' })
-        .trim()
-        .split(/\s{2,}/)[0],
-    );
-    await expect(summary).not.toContainText(second.url);
-    // The page keeps itself up to date, and may be asking again as the test ends.
-    await page.unrouteAll({ behavior: 'wait' });
-    await at.close();
+    try {
+      await page.reload();
+      await button(page, t.summary).click();
+      await expect(summary).toContainText(
+        fill(t.offerEnded, { time: '' })
+          .trim()
+          .split(/\s{2,}/)[0],
+      );
+      await expect(summary).not.toContainText(second.url);
+    } finally {
+      // The page keeps itself up to date, and may be asking again as the test ends.
+      await page.unrouteAll({ behavior: 'ignoreErrors' });
+      await at.close();
+    }
   });
 
 test('PH-M14 · somebody who works alone sees that no shift is running', async ({ browser }) => {
