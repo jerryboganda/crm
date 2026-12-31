@@ -322,6 +322,7 @@ for (const [locale, theme, t, word] of [
     await rested();
     await page.getByRole('button', { name: t.plAllow, exact: true }).click();
     await expect.poll(() => sentBack).toContain('code=');
+    await page.waitForURL('http://127.0.0.1:9/**');
 
     // Stopping everything takes one reason and one press.
     await page.goto('/operator/assistants');
