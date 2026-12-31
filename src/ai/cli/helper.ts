@@ -525,8 +525,19 @@ export function createHelper(config: HelperConfig) {
     if (!profilePattern.test(profile)) throw Object.assign(new Error('bad profile'), { failure: 'profile' });
     const home = join(homes, profile);
     if (!home.startsWith(homes)) throw Object.assign(new Error('bad profile'), { failure: 'profile' });
-    await mkdir(join(home, 'tmp'), { recursive: true, mode: 0o700 });
-    await mkdir(join(home, '.work'), { recursive: true, mode: 0o700 });
+    // The CLIs expect their config directories to exist (Codex refuses a missing CODEX_HOME).
+    for (const inside of [
+      'tmp',
+      '.work',
+      '.claude',
+      '.codex',
+      '.cline/data',
+      '.config',
+      '.local/share',
+      '.local/state',
+      '.cache',
+    ])
+      await mkdir(join(home, inside), { recursive: true, mode: 0o700 });
     return home;
   };
 
