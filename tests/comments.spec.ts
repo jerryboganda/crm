@@ -79,7 +79,28 @@ const approve = async (at: Shop, id: string) => {
   const { version } = (await commentSettings(at.owner.id, at.workspace)).topics.find((one) => one.id === id)!;
   return topic(at, { action: 'approve', topic: id, version });
 };
+/** The model that says an automatic text answers the comment. Without one a person answers every comment. */
+const confirms = new Set<string>();
+let judge: FakeAi | undefined;
+test.afterAll(async () => {
+  await judge?.stop();
+});
+async function confirming(at: Shop) {
+  if (confirms.has(at.workspace)) return;
+  confirms.add(at.workspace);
+  judge ??= Object.assign(await fakeAi(), { reply: () => ({ answers: true }) });
+  const ai = (fields: object) => aiSettings(at.owner.id, at.workspace, aiAction.parse(fields));
+  await ai({
+    ...{ action: 'connect', purpose: 'text', provider: 'compatible', endpoint: judge.address },
+    ...{ key: judge.key, model: 'steady-1', agreed: true },
+  });
+  await ai({
+    ...{ action: 'save', drafts: true, voice: false, checks: 'off', arabic: 'egyptian' },
+    ...{ textCap: 1_000_000, speechMinutes: 60 },
+  });
+}
 async function approved(at: Shop, fields: object = {}) {
+  await confirming(at);
   const { topics } = await topic(at, {
     ...{ action: 'save', name: 'Opening hours', words: ['open', 'hours', 'مواعيد'] },
     ...{ en: 'We are open every day from ten to eight.', ar: 'نفتح يوميًا من العاشرة إلى الثامنة.' },
@@ -909,4 +930,18 @@ test('PH-B04, PH-W1 · a suspended business answers no comment, and what waited 
   await says(at, 'reply', id, 'Sorry for the wait. Yes.');
   await settle(at);
   expect(answers(comment, at.page.id)).toHaveLength(1);
+});
+
+test('C4 · a matched word sends nothing when the model says the comment asks something else', async () => {
+  const at = await commented('Meaning shop');
+  await approved(at);
+  const one = onFacebook(at, 'Your opening hours are a joke, I waited outside for an hour');
+  judge!.reply = () => ({ answers: false });
+  try {
+    await send(one.body);
+    await settle(at);
+    expect((await open(at)).comments.filter(({ own }) => own)).toEqual([]);
+  } finally {
+    judge!.reply = () => ({ answers: true });
+  }
 });

@@ -5672,7 +5672,7 @@ export const en = {
   commentToChannels: 'Go to Channels',
   commentTopicsTitle: 'Automatic answers',
   commentTopicsHelp:
-    'A comment with one of the words gets the text you approved. A comment that fits two topics, or that somebody already handles, waits for a person. If the comment shows a phone number or an email address, the answer goes in private.',
+    'A comment with one of the words gets the text you approved, if your AI service agrees that it asks for that. Turn on AI drafts in Settings; without it, or when in doubt, a person answers. A comment that fits two topics, or that somebody already handles, waits for a person. If the comment shows a phone number or an email address, the answer goes in private.',
   topicsNone: 'No topics yet, so a person answers every comment.',
   commentTopicAdd: 'Add a topic',
   topicName: 'Topic',
@@ -11384,7 +11384,7 @@ export const ar: typeof en = {
   commentToChannels: 'افتح القنوات',
   commentTopicsTitle: 'الردود التلقائية',
   commentTopicsHelp:
-    'يحصل التعليق الذي يحتوي على إحدى الكلمات على النص الذي اعتمدته. أما التعليق الذي يناسب موضوعين أو يتولاه أحد الزملاء فينتظر شخصًا. وإذا ظهر في التعليق رقم هاتف أو بريد، يُرسل الرد على الخاص.',
+    'يحصل التعليق الذي يحتوي على إحدى الكلمات على النص الذي اعتمدته إذا أكدت خدمة الذكاء الاصطناعي لديك أنه يطلب ذلك. فعّل مسودات الذكاء الاصطناعي من الإعدادات؛ وبدونها أو عند الشك يجيب شخص. أما التعليق الذي يناسب موضوعين أو يتولاه أحد الزملاء فينتظر شخصًا. وإذا ظهر في التعليق رقم هاتف أو بريد، يُرسل الرد على الخاص.',
   topicsNone: 'لا توجد مواضيع بعد، لذلك يجيب شخص عن كل تعليق.',
   commentTopicAdd: 'أضف موضوعًا',
   topicName: 'الموضوع',
