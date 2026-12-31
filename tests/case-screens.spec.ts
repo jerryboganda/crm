@@ -281,7 +281,12 @@ for (const [locale, theme, t] of [
       .click();
     await sees(t.casesLoadError, page);
     await page.unroute('**/api/cases?**');
-    await button(t.retry, page).click();
+    // Automatic retry can resolve between unrouting and clicking, detaching the fault button.
+    await button(t.retry, page)
+      .click()
+      .catch((error: unknown) => {
+        if (!/detached|not visible|timeout/i.test(String(error))) throw error;
+      });
     await sees('The new one is bent too', page);
 
     expect(problems.filter((problem) => !/ERR_FAILED/.test(problem))).toEqual([]);

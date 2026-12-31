@@ -87,7 +87,7 @@ for (const [locale, theme, t] of looks)
     await page.reload();
     await expect(facts.getByText(t.replyLate)).toBeVisible();
     await checkScreen(page, 'overdue', shot);
-    await page.unroute(`**/api/conversations/${chat}*`);
+    await page.unrouteAll({ behavior: 'wait' });
 
     // The reply says how long it took, and nothing is due any more.
     await page.getByLabel(t.compose).fill('It is ready to collect.');

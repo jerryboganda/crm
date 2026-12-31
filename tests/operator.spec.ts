@@ -59,7 +59,7 @@ const audited = async (id: string, like: string) =>
   (
     await query<{ action: string }>(
       id,
-      'select action from tenant_audit where action like $1 order by occurred_at',
+      'select action from tenant_audit where action like $1 order by occurred_at, ctid',
       [like],
     )
   ).map(({ action }) => action);

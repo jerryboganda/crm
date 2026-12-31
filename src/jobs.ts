@@ -24,6 +24,8 @@ export async function enqueue(tx: Transaction, workspace: string, kind: string, 
        set run_at=excluded.run_at,attempts=0,failed_at=null,last_error=null,id=gen_random_uuid()`,
     [workspace, kind, subject, delay],
   );
+  // PostgreSQL delivers this only when the enclosing transaction commits, waking the worker immediately.
+  if (!delay) await tx.query("select pg_notify('crm_jobs', '')");
 }
 
 const claim = (workspace: string, id: string) =>

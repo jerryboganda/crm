@@ -339,24 +339,36 @@ for (const [locale, theme, t] of looks)
         if (body.attendance) Object.assign(body.attendance, waits);
         await route.fulfill({ response: answer, json: body });
       });
-    await page.route('**/api/attendance?*', (route) => route.fulfill({ json: { rows, next: null, policy } }));
-    await owner.page.goto('/today');
-    await expect(owner.page.locator('.setup-prompt').filter({ hasText: t.shiftLeftOpen })).toBeVisible();
+    try {
+      await page.route('**/api/attendance?*', (route) =>
+        route.fulfill({ json: { rows, next: null, policy } }),
+      );
+      await owner.page.goto('/today');
+      await expect(owner.page.locator('.setup-prompt').filter({ hasText: t.shiftLeftOpen })).toBeVisible();
 
-    await page.goto('/today');
-    await expect(page.locator('.tab-shift .tab-count')).toBeVisible();
-    await page.locator('.setup-prompt').filter({ hasText: t.shiftForgottenYoursHelp }).click();
-    await expect(page.getByText(t.shiftForgotten)).toBeVisible();
-    // The shift has no recorded end, and neither has the break that ran.
-    const recorded = page.locator('.facts dd').first();
-    expect((await recorded.innerText()).split(t.shiftNoEnd.split('\u2069')[1])).toHaveLength(3);
-    await expect(recorded).not.toContainText(t.shiftNoBreaks);
-    await button(page, t.shiftAsk).click();
-    await expect(page.getByLabel(t.shiftAskStart)).toHaveValue('2026-03-04T09:00');
-    await expect(page.getByLabel(t.shiftAskEnd)).toHaveValue('');
-    await expect(page.getByLabel(t.shiftUntil, { exact: true })).toHaveValue('');
-    await checkScreen(page, 'left-open', shot);
-    expect(faults).toEqual([]);
+      await page.goto('/today');
+      await expect(page.locator('.tab-shift .tab-count')).toBeVisible();
+      await page.locator('.setup-prompt').filter({ hasText: t.shiftForgottenYoursHelp }).click();
+      await expect(page.getByText(t.shiftForgotten)).toBeVisible();
+      // The shift has no recorded end, and neither has the break that ran.
+      const recorded = page.locator('.facts dd').first();
+      expect((await recorded.innerText()).split(t.shiftNoEnd.split('\u2069')[1])).toHaveLength(3);
+      await expect(recorded).not.toContainText(t.shiftNoBreaks);
+      await button(page, t.shiftAsk).click();
+      await expect(page.getByLabel(t.shiftAskStart)).toHaveValue('2026-03-04T09:00');
+      await expect(page.getByLabel(t.shiftAskEnd)).toHaveValue('');
+      await expect(page.getByLabel(t.shiftUntil, { exact: true })).toHaveValue('');
+      await checkScreen(page, 'left-open', shot);
+      expect(faults).toEqual([]);
+    } finally {
+      // Stop the mocked workspace handlers before the test ends so in-flight polls cannot bleed into later specs.
+      await Promise.all(
+        [page, owner.page].map(async (one) => {
+          await one.unrouteAll({ behavior: 'ignoreErrors' });
+          await one.context().close();
+        }),
+      );
+    }
   });
 
 test('PH-S1 PH-S3 PH-S8 · signing out is logged and ends no shift, busy shows to the team, and a refusal says why', async ({

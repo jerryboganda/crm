@@ -203,9 +203,34 @@ function source(queue: Queue, scored = true) {
 }
 
 export async function countQueues(tx: Transaction, member: Membership, actor: string) {
-  const columns = queues.map((queue) => `(select count(*)::int from (${source(queue, false)}) s) "${queue}"`);
+  const today = `(date_trunc('day',now() at time zone f.zone)+interval '1 day') at time zone f.zone`;
   const { rows } = await tx.query<Record<(typeof queues)[number], number>>(
-    `with ${filterValues} select ${columns.join(',')}`,
+    `with ${filterValues},
+       chats as (
+         select count(*) filter (where c.assignee=f.me and c.resolved_at is null)::int "mine",
+           count(*) filter (where c.assignee is null and c.resolved_at is null)::int "unassigned",
+           count(*) filter (where c.waiting_since is not null and exists (select 1 from inbox_escalations e
+             where (e.workspace_id,e.conversation_id)=(c.workspace_id,c.id) and e.escalated_at is not null))::int "late",
+           count(*) filter (where c.waiting_since is not null)::int "unanswered",
+           count(*) filter (where c.waiting_since is not null and c.first_reply_at is null)::int "new",
+           count(*) filter (where ${isLead})::int "leads"
+         from conversations c join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)
+           cross join f where ${inScope('c')}
+       ),
+       work as (
+         select count(*) filter (where t.due_at<=now())::int "overdue",
+           count(*) filter (where t.due_at>now() and t.due_at<${today})::int "due",
+           count(*) filter (where t.due_at>now())::int "scheduled"
+         from ${tasksWith('deal')} join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)
+           cross join f where t.status='scheduled' and ${forAgent('f.task_owner')} and ${inScope('c')}
+       ),
+       waiting as (
+         select count(*)::int "awaiting"
+         from conversations c join contacts person on (person.workspace_id,person.id)=(c.workspace_id,c.contact_id)
+           join opportunities deal on (deal.workspace_id,deal.conversation_id)=(c.workspace_id,c.id)
+         where deal.stage='Awaiting payment' and ${inScope('c')}
+       )
+     select chats.*,work.*,waiting.* from chats,work,waiting`,
     values(member, actor, {}),
   );
   return rows[0];

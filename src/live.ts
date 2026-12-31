@@ -211,7 +211,7 @@ export async function follow(
   workspace: string,
   send: (update: LiveUpdate) => void,
   ended: (reason: unknown) => void,
-  pause = 150,
+  pause = 50,
 ) {
   await (connection ??= connect());
   if (!hearing) throw broken();
