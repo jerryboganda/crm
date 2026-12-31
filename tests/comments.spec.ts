@@ -397,6 +397,7 @@ test('PH-B04 · personal details never stand in a public answer, and move to a p
 
 test('PH-B04 · only a text that a manager approved for one topic goes out by itself, and any change needs approval again', async () => {
   const at = await commented('Topic shop');
+  await confirming(at);
   const sara = await live.colleague(at, 'Sara');
   const texts = { name: 'Opening hours', words: ['hours'], en: 'We open at ten.' };
   await expect(topic(at, { action: 'save', ...texts }, sara)).rejects.toMatchObject({ code: 'denied' });
@@ -430,6 +431,7 @@ test('PH-B04 · only a text that a manager approved for one topic goes out by it
 
 test('PH-B04 · an automatic answer never holds a typed price, and one with a price needs a current offer', async () => {
   const at = await commented('Price shop');
+  await confirming(at);
   const { id: product } = (await actWorkspace(at.owner, at.workspace, {
     ...{ action: 'product', name: 'City bicycle', sku: 'CITY', amount: 12_000 },
   } as never)) as { id: string };
