@@ -960,8 +960,11 @@ export async function startHelperServer(config: HelperConfig, port = 4100) {
         parts.push(part as Buffer);
       }
       const body = (parts.length ? JSON.parse(Buffer.concat(parts).toString('utf8')) : {}) as any;
+      // Login poll, complete and cancel know their provider from the state; every other route names it.
+      const named = ['/login/complete', '/login/poll', '/login/cancel'].includes(request.url ?? '');
+      if (!named && !cliProviders.includes(body.provider))
+        return send(response, 400, { failure: 'provider' });
       const provider = body.provider as CliProvider;
-      if (!cliProviders.includes(provider)) return send(response, 400, { failure: 'provider' });
       switch (request.url) {
         case '/login/start':
           return send(response, 200, await helper.startLogin(provider, String(body.profile ?? '')));
@@ -1005,7 +1008,7 @@ export async function startHelperServer(config: HelperConfig, port = 4100) {
       }
     } catch (error: any) {
       const failure = typeof error?.failure === 'string' ? error.failure : 'unavailable';
-      return send(response, failure === 'signin' || failure === 'profile' ? 400 : 502, { failure });
+      return send(response, ['signin', 'profile', 'provider'].includes(failure) ? 400 : 502, { failure });
     }
   });
   await new Promise<void>((resolvePromise) => server.listen(port, '0.0.0.0', resolvePromise));

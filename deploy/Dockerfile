@@ -28,6 +28,8 @@ CMD ["node", "node_modules/next/dist/bin/next", "start", "--hostname", "0.0.0.0"
 # account lives on its own volume; the container holds no database or app settings. See docs/AI_PROVIDERS.md.
 FROM base AS ai-cli
 ENV NODE_ENV=production
+# The Rust Codex CLI verifies TLS against the system store, which the slim image does not carry.
+RUN apt-get update && apt-get install -y --no-install-recommends ca-certificates && rm -rf /var/lib/apt/lists/*
 RUN npm install -g --ignore-scripts --no-audit --no-fund \
       @anthropic-ai/claude-code@2.1.358 @openai/codex@0.180.0 cline@3.0.77 @kilocode/cli@7.11.3 \
   && (cd "$(npm root -g)/@anthropic-ai/claude-code" && node install.cjs) \
