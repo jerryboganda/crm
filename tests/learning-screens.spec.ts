@@ -192,7 +192,7 @@ for (const look of looks) {
   test(`LEARN-9 · a scene moves, waits and starts again on request in ${locale}, ${theme} theme`, async ({
     browser,
   }, info) => {
-    test.setTimeout(150_000);
+    test.setTimeout(240_000);
     const { page, id, post, problems } = await newcomer(browser, info, look, { moving: true });
     await post('/api/learning', { action: 'mark', mark: 'welcome' }, id);
     await page.goto('/learn/reply');

@@ -156,7 +156,7 @@ export class Person extends Browser {
 
   hear(update) {
     if (update.lists || update.messages.length)
-      this.soon({ all: !!update.all, chats: update.messages.length ? update.messages : null });
+      this.soon({ all: !!update.all, chats: update.all ? null : update.messages });
     if (this.chat && update.presence.includes(this.chat))
       this.quietly(this.ask(`/api/conversations/${this.chat}/presence`));
   }

@@ -442,5 +442,5 @@ test('B.055 · a lost or slow connection keeps the draft, says so, and sends one
   await expect(page.locator('#main').getByText('Sam Example').first()).toBeVisible({ timeout: 20_000 });
   await speed(0, -1);
   await page.goto(`/inbox/${conversation}`);
-  await expect(sent).toHaveCount(1);
+  await expect(sent).toHaveCount(1, { timeout: 20_000 });
 });

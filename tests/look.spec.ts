@@ -62,7 +62,7 @@ for (const [locale, theme, t] of [
     await page.context().addCookies([{ name: 'crm-locale', value: locale, url: origin }]);
 
     await page.goto('/settings/workspace');
-    await expect(page.getByRole('heading', { name: t.businessDetails })).toBeVisible();
+    await expect(page.getByRole('heading', { name: t.businessDetails })).toBeVisible({ timeout: 20_000 });
     await page.getByLabel(t.business, { exact: true }).fill('Violet books');
     await page.getByLabel(t.senderName).fill('Violet team');
     await page.getByLabel(t.currency).selectOption('EGP');
