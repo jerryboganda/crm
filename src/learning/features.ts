@@ -1553,6 +1553,7 @@ export const untaught: Record<string, string> = {
   'calls/pass': 'A ringing call shows the button on every screen, at the moment it is needed.',
   'calls/end': 'The panel of a running call holds nothing but the call and this button.',
   'calls/call': 'Offered only in chats of a line where the owner has switched calls on.',
+  'calls/handover': 'A choice in the panel of a running call, which explains itself there.',
   'calls/ask': 'Offered only when Meta says that a customer has not allowed calls yet.',
   'channel-settings/channel-calls': 'The switch stands beside the number, with what it does written over it.',
   'microsoft/connect-microsoft': 'The form says what the business’s Microsoft administrator registers first.',

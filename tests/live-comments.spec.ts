@@ -89,6 +89,16 @@ for (const [locale, theme, t] of [
         .filter(({ under, from }) => under === comment && [place.id, place.instagram!.id].includes(from))
         .map(({ text }) => text);
     const said = (list: Locator, text: string) => list.locator('.thread-row').filter({ hasText: text });
+    // Without a model that agrees with the matched word, a person answers every comment.
+    ai.reply = () => ({ answers: true });
+    await post('/api/ai', {
+      ...{ action: 'connect', purpose: 'text', provider: 'compatible', endpoint: ai.address },
+      ...{ key: ai.key, model: 'steady-1', agreed: true },
+    });
+    await post('/api/ai', {
+      ...{ action: 'save', drafts: true, voice: false, checks: 'off', arabic: 'egyptian' },
+      ...{ textCap: 1_000_000, speechMinutes: 60 },
+    });
     await page.goto('/comments');
     const auto = onInstagram({ page: place }, locale === 'en' ? 'What are your hours?' : 'ما هي مواعيدكم؟');
     await deliver(auto);
@@ -186,14 +196,6 @@ for (const [locale, theme, t] of [
     await button(thread, t.commentReuse).click();
     await expect(box).toHaveValue('Thank you, Omar.');
 
-    await post('/api/ai', {
-      ...{ action: 'connect', purpose: 'text', provider: 'compatible', endpoint: ai.address },
-      ...{ key: ai.key, model: 'steady-1', agreed: true },
-    });
-    await post('/api/ai', {
-      ...{ action: 'save', drafts: true, voice: false, checks: 'off', arabic: 'egyptian' },
-      ...{ textCap: 1_000_000, speechMinutes: 60 },
-    });
     ai.reply = () => draftOf('We are glad to help.');
     await page.reload();
     await box.fill('');
