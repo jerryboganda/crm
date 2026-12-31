@@ -96,8 +96,25 @@ export function Gate({
   );
   if (operator) return signedIn(children);
   if (snapshot.suspended && !setup) return signedIn(<OnHold about={snapshot.suspended} />);
+  // Running the service takes no business of one's own. /setup still opens one for whoever wants it.
+  const { rights, invited } = snapshot;
+  if (!setup && !snapshot.active && rights.operator && !invited.length && !flags.place)
+    return signedIn(<ToConsole />);
   if (setup || !snapshot.active) return signedIn(<Setup optional={!!snapshot.active} />);
   return signedIn(children);
+}
+
+function ToConsole() {
+  const t = useText();
+  const router = useRouter();
+  useEffect(() => router.replace('/operator'), [router]);
+  return (
+    <Entry>
+      <section className="panel">
+        <ThreadLoader label={t.loading} />
+      </section>
+    </Entry>
+  );
 }
 
 function Entry({ children, wide = false }: { children: ReactNode; wide?: boolean }) {

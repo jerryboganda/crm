@@ -64,6 +64,10 @@ for (const [locale, theme, t] of [
     await staff.sees(t.operatorDenied);
     await asOwner('insert into operators (user_id) values ($1)', [operator.id]);
 
+    // With no business of their own they land in the console, not on the form for opening one.
+    await page.goto('/today');
+    await expect(page).toHaveURL(/\/operator$/);
+
     // A plan that is agreed by hand.
     await page.goto('/operator/plans');
     const add = page.locator('details').filter({ has: page.getByText(t.handAdd, { exact: true }) });
