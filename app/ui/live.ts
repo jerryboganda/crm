@@ -155,7 +155,7 @@ export function useLive({
         beat = Date.now();
         const update: LiveUpdate = JSON.parse(data);
         if (update.lists || update.messages.length)
-          soon({ all: !!update.all, chats: update.messages.length ? update.messages : null });
+          soon({ all: !!update.all, chats: update.all ? null : update.messages });
         if (update.calls) window.dispatchEvent(new Event(callsChanged));
         if (update.presence.length)
           window.dispatchEvent(new CustomEvent(presenceChanged, { detail: update.presence }));

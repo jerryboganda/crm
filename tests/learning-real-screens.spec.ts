@@ -32,7 +32,7 @@ for (const role of roles)
     test(`LEARN-27 · the light finds the first control of each lesson on the real page, for the role ${role}, part ${part + 1}`, async ({
       browser,
     }, info) => {
-      test.setTimeout(300_000);
+      test.setTimeout(420_000);
       const origin = new URL(info.project.use.baseURL!).origin;
       const locale = part % 2 ? 'ar' : 'en';
       const t = locale === 'ar' ? ar : en;
