@@ -74,7 +74,7 @@ test('S1.01 and S1.04 · verifying an email unlocks signup and recovery ends exi
     await page.goto('/settings');
     await page.locator('#settings-page').getByRole('button', { name: 'Set up an authenticator' }).click();
     await page.getByLabel('Password', { exact: true }).fill(password);
-    await page.locator('#settings-page').getByRole('button', { name: 'Set up an authenticator' }).click();
+    await page.getByRole('button', { name: 'Set up an authenticator' }).click();
     const key = await page.getByLabel('Enter this setup key in your authenticator app.').textContent();
     const codes = await page.locator('form ul li').allTextContents();
     await page.getByLabel('Authenticator or recovery code').fill(await createOTP(base32.decode(key!)).totp());
