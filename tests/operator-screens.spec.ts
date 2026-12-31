@@ -175,7 +175,13 @@ for (const [locale, theme, t] of [
     await account.getByLabel(fill(t.handAmount, { currency: '' }).split('\u2068')[0].trim()).fill('700');
     await staff.button(t.handRenew, account).click();
     await staff.sees(t.saved);
-    await account.locator('summary').filter({ hasText: t.handHistory }).click();
+    const history = account
+      .locator('details')
+      .filter({ has: page.locator('summary').filter({ hasText: t.handHistory }) })
+      .first();
+    if (!(await history.evaluate((el: HTMLDetailsElement) => el.open)))
+      await history.locator('summary').first().click();
+    await expect(account.locator('summary').filter({ hasText: t.payRecord })).toBeVisible();
     await account.locator('summary').filter({ hasText: t.payRecord }).click();
     await account.getByLabel(t.payReference).first().fill('TR-2202');
     await staff.button(t.paySave, account).first().click();

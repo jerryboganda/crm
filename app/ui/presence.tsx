@@ -120,19 +120,14 @@ export function AlsoHere({ people }: Presence) {
   const names = useNames();
   if (!people.length) return null;
   return (
-    <m.span
-      className="muted small also-here"
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.16 }}
-    >
+    <span className="muted small also-here">
       <span className="faces-here" aria-hidden="true">
         {people.slice(0, 3).map(({ name }, index) => (
           <span key={index}>{initials(name)}</span>
         ))}
       </span>
       <span>{fill(t.alsoHere, { names: names(people.map(({ name }) => name)) })}</span>
-    </m.span>
+    </span>
   );
 }
 

@@ -1,10 +1,11 @@
 import { Client } from 'pg';
 import { z } from 'zod';
-import { inScope, type Membership, membership, readsInbox, worksInbox } from './access.ts';
+import { inScope, type Membership, membership, opensFor, readsInbox, worksInbox } from './access.ts';
 import { noticesFor } from './conversation-actions.ts';
 import { database, reading, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { linkNotices } from './support.ts';
+import { isSuspended } from './suspension.ts';
 
 type Change = {
   w: string;
@@ -12,6 +13,10 @@ type Change = {
   /** Null when a sale changed, which a reader of the chat may or may not see. */
   c?: string | null;
   u?: string | null;
+  /** Previous assignee of a conversation change, so whoever lost the chat still hears about it. */
+  f?: string | null;
+  /** True when a conversation left the committed unassigned queue or changed team. */
+  q?: boolean;
 };
 export type LiveUpdate = {
   /** Conversations whose messages changed. */
@@ -111,40 +116,23 @@ export const countWaiting = (actor: string, workspace: string) =>
     waitingFor(tx, workspace, actor, await membership(tx, workspace, actor, false)),
   );
 
-async function sightOf(
-  tx: Transaction,
-  workspace: string,
-  actor: string,
-  ids: string[],
-  counts: boolean,
-): Promise<Sight> {
-  await tx.query("select set_config('crm.actor',$1,true)", [actor]);
-  const member = await membership(tx, workspace, actor, false);
-  if (!readsInbox(member.role)) throw new ClientError(403, 'denied');
-  const { rows } = ids.length
-    ? await tx.query<{ id: string }>(
-        `select id from conversations c where id=any($1::uuid[]) and ${inScope('c')}`,
-        [ids],
-      )
-    : { rows: [] };
-  return {
-    open: new Set(rows.map(({ id }) => id)),
-    ...(counts && { waiting: await waitingFor(tx, workspace, actor, member) }),
-  };
-}
-
-function updateFrom(changes: Change[], { open, waiting }: Sight): LiveUpdate {
+function updateFrom(changes: Change[], { open, waiting }: Sight, actor: string): LiveUpdate {
   const of = (kind: Change['k']) => [
-    ...new Set(changes.filter(({ k, c }) => k === kind && open.has(c!)).map(({ c }) => c!)),
+    ...new Set(
+      changes
+        .filter(({ k, c, f }) => k === kind && (open.has(c!) || (kind === 'conversation' && f === actor)))
+        .map(({ c }) => c!),
+    ),
   ];
   const calls = of('call');
   const messages = [...new Set([...of('message'), ...of('conversation'), ...calls])];
   const wide = changes.some(({ k }) => k === 'notice' || k === 'sale' || k === 'shift');
+  const queueChanged = changes.some(({ k, q }) => k === 'conversation' && q === true);
   return {
     messages,
     presence: of('presence'),
-    // Losing a chat has to reach the person who lost it, so a hand-over is announced without saying which chat.
-    lists: messages.length > 0 || wide || changes.some(({ k }) => k === 'conversation'),
+    // Only notify unaffected staff when a committed unassigned chat is taken or changes team.
+    lists: messages.length > 0 || wide || queueChanged,
     notices: changes.some(({ k }) => k === 'notice'),
     ...(calls.length > 0 && { calls: true }),
     ...(wide && { all: true }),
@@ -160,25 +148,84 @@ async function flush(workspace: string, room: Room) {
   const denied: { follower: Follower; reason: unknown }[] = [];
   try {
     await reading('', workspace, async (tx) => {
-      const known = new Map<string, Sight | ClientError>();
+      const actors = [...new Set(work.map(({ follower }) => follower.actor))];
       const ids = new Set(work.flatMap(({ changes }) => changes.map(({ c }) => c)));
       const named = [...ids].filter((id) => typeof id === 'string');
-      const counting = new Set(
-        work.filter(({ changes }) => changes.some(recounts)).map(({ follower }) => follower.actor),
+      const suspended = await isSuspended(tx, workspace);
+      const { rows: members } = await tx.query<{
+        user_id: string;
+        role: Membership['role'];
+      }>(
+        `select user_id,role from memberships
+         where workspace_id=$1 and user_id=any($2::text[]) and revoked_at is null`,
+        [workspace, actors],
       );
+      const memberByActor = new Map(members.map((row) => [row.user_id, row]));
+      const missing = actors.filter((actor) => !memberByActor.has(actor));
+      const { rows: grants } = missing.length
+        ? await tx.query<{ user_id: string }>(
+            `select g.operator_id user_id from support_grants g
+             where g.workspace_id=$1 and g.operator_id=any($2::text[])
+               and g.approved_at is not null and g.ended_at is null and g.expires_at>now()
+               and is_operator(g.operator_id)`,
+            [workspace, missing],
+          )
+        : { rows: [] };
+      const supports = new Set(grants.map(({ user_id }) => user_id));
+      const memberActors: string[] = [];
+      const supportActors: string[] = [];
+      const refusals = new Map<string, ClientError>();
+      for (const actor of actors) {
+        const member = memberByActor.get(actor);
+        if (member) {
+          if (!readsInbox(member.role)) refusals.set(actor, new ClientError(403, 'denied'));
+          else if (suspended) refusals.set(actor, new ClientError(403, 'suspended'));
+          else memberActors.push(actor);
+        } else if (supports.has(actor)) {
+          supportActors.push(actor);
+        } else {
+          refusals.set(actor, new ClientError(403, 'denied'));
+        }
+      }
+      const openByActor = new Map<string, Set<string>>();
+      for (const actor of [...memberActors, ...supportActors]) openByActor.set(actor, new Set());
+      if (named.length && memberActors.length) {
+        const { rows: visible } = await tx.query<{ user_id: string; id: string }>(
+          `select m.user_id,c.id
+           from memberships m join conversations c on c.workspace_id=m.workspace_id
+           where m.workspace_id=$1 and m.user_id=any($2::text[]) and m.revoked_at is null
+             and c.id=any($3::uuid[]) and ${opensFor('m', 'c')}`,
+          [workspace, memberActors, named],
+        );
+        for (const { user_id, id } of visible) openByActor.get(user_id)?.add(id);
+      }
+      if (named.length && supportActors.length) {
+        const { rows: allChats } = await tx.query<{ id: string }>(
+          'select id from conversations where workspace_id=$1 and id=any($2::uuid[])',
+          [workspace, named],
+        );
+        for (const actor of supportActors) for (const { id } of allChats) openByActor.get(actor)?.add(id);
+      }
+      const waitingByActor = new Map<string, number>();
       for (const { follower, changes } of work) {
         const { actor } = follower;
-        if (!known.has(actor))
-          known.set(
-            actor,
-            await sightOf(tx, workspace, actor, named, counting.has(actor)).catch((error) => {
-              if (error instanceof ClientError) return error;
-              throw error;
-            }),
-          );
-        const sight = known.get(actor)!;
-        if (sight instanceof ClientError) denied.push({ follower, reason: sight });
-        else told.push({ follower, update: updateFrom(changes, sight) });
+        const refusal = refusals.get(actor);
+        if (refusal) {
+          denied.push({ follower, reason: refusal });
+          continue;
+        }
+        const open = openByActor.get(actor) ?? new Set<string>();
+        const initial = updateFrom(changes, { open }, actor);
+        if ((initial.lists || initial.presence.length) && changes.some(recounts)) {
+          if (!waitingByActor.has(actor)) {
+            await tx.query("select set_config('crm.actor',$1,true)", [actor]);
+            const member = await membership(tx, workspace, actor, false);
+            waitingByActor.set(actor, await waitingFor(tx, workspace, actor, member));
+          }
+          told.push({ follower, update: { ...initial, waiting: waitingByActor.get(actor) } });
+        } else {
+          told.push({ follower, update: initial });
+        }
       }
     });
   } catch (error) {
