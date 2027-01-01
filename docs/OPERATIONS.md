@@ -102,6 +102,43 @@ The server keeps its own copy of the `deploy` folder, and `up.sh` does not repla
 
 Migrations run before the new app starts, all in one transaction. The app pauses for that time. If one fails, the database is as it was. [POSTGRES.md](POSTGRES.md#how-long-an-upgrade-takes) has measured times. If the new version misbehaves, read the row of each new migration in [the rollback table](PRODUCTION.md#rollback). Where the row says additive, start the earlier commit with `up.sh`. Where it says restore, follow **The whole server** below with the dump you just took, then start the earlier commit.
 
+## Deploying by itself
+
+GitHub can bring each push to `main` to this server, once the checks in `.github/workflows/deploy.yml` pass. They are a choice out of the full run, which goes on beside them and stops nothing: one business kept apart from another, permissions, money, messages, sign-in, the production build, and an upgrade that keeps every row. A push that changes only documents deploys nothing.
+
+Switch it on once:
+
+1. Connect to the server as the account that runs `up.sh`, and go to the folder of the installation.
+2. Copy the two scripts from `main` and run the second. It makes a key that can start `from-github.sh` and nothing else, and shows what to paste on GitHub.
+
+   ```bash
+   for file in from-github.sh allow-github.sh; do
+     curl -fsSLO "https://raw.githubusercontent.com/jerryboganda/crm/main/deploy/$file"
+   done
+   sh allow-github.sh
+   ```
+
+3. On GitHub, under **Settings → Secrets and variables → Actions**, add the secrets `CRM_DEPLOY_HOST`, `CRM_DEPLOY_USER`, `CRM_DEPLOY_HOST_KEY` and `CRM_DEPLOY_KEY`. Add `CRM_DEPLOY_PORT` only if SSH does not use port 22.
+4. Under **Actions → Deploy → Run workflow**, leave **check** chosen and run it. It changes nothing. It names the version that runs, the newest one on `main`, the database migrations between them, and any file of the server that has to be copied first.
+5. On the **Variables** tab beside the secrets, add `CRM_DEPLOY` with the value `on`. From now on a push to `main` that passes changes the live service. Any other value, or none, switches this off.
+
+What to know:
+
+- The app pauses while it changes over, as with `up.sh` by hand, and nobody is asked first.
+- **When a version changes `compose.yml`, `up.sh`, `do.sh`, `pitr.sh` or `from-github.sh`, the deployment stops, names them and changes nothing.** Those files decide what may run on the server, so a push never replaces them. Copy them, add any setting the version asks for, then press **Re-run failed jobs** on GitHub:
+
+   ```bash
+   for file in compose.yml up.sh do.sh pitr.sh from-github.sh; do
+     cp -p "$file" "$file.before"
+     curl -fsSL "https://raw.githubusercontent.com/jerryboganda/crm/<commit>/deploy/$file" -o "$file"
+   done
+   ```
+
+- It never goes back to an earlier version and takes only commits that are on `main`. Going back is done by hand, as under [Upgrading and going back](#upgrading-and-going-back). Switch `CRM_DEPLOY` off first, or the next push brings the newer version again.
+- When a version does not come up, it stays as it is and the run on GitHub turns red. The log on GitHub is public and says little. The whole story is in `from-github.log` on the server.
+- After a success it removes old images of this product, and keeps the running version, the one before and one more.
+- To take GitHub's access away, delete the line that ends in `github-deploys-crm` from `~/.ssh/authorized_keys`. To replace the key, run `allow-github.sh` again.
+
 ## Clients who stop paying, or must stop
 
 Reminders and the seven days after the end run by themselves. Automatic work then stops, and the team can go on replying. To stop everything, open **Service console → Businesses and limits**, press **Suspend** and write a reason that every member of staff may read. **Restore** opens the business again. Automatic follow-ups go on by their usual rules, and replies that waited are marked as not sent, so staff can send again what still fits. A broadcast whose time passed goes back to the owner for approval. Tell customers of the business yourselves if they need an answer in the meantime, because nothing tells them.
