@@ -4,7 +4,7 @@ import { accountOf, channelIdOf, recordNew, requireOwner, type Account } from '.
 import { channelAtMeta } from './channels.ts';
 import { Chatwoot, ChatwootError, type Inbox } from './chatwoot.ts';
 import { keepAccess, lastingKey } from './comment-access.ts';
-import { chatwootServer, metaGraph, pagesSignIn } from './config.ts';
+import { allowsMeta, chatwootServer, metaGraph, pagesSignIn } from './config.ts';
 import { scoped, type Transaction } from './db.ts';
 import { ClientError } from './http.ts';
 import { metaSecret, recordGrant } from './meta-access.ts';
@@ -121,7 +121,7 @@ export type OfferedPages = { ticket: string; pages: OfferedPage[] };
 const seals = (workspace: string, actor: string) => `pages:${workspace}:${actor}`;
 const ready = async (tx: Transaction, workspace: string, actor: string) => {
   await requireOwner(tx, workspace, actor);
-  if (!pagesSignIn()) throw new ClientError(409, 'signInOff');
+  if (!allowsMeta(workspace) || !pagesSignIn()) throw new ClientError(409, 'signInOff');
   return accountOf(tx, workspace);
 };
 
@@ -171,7 +171,11 @@ const follows = (page: Page, fields: string[]) =>
  * Asks Meta to report messages, adverts, links and comments of this Page. Messages work without the others, and a
  * refusal of comments must not cost the adverts.
  */
-async function subscribe(page: Page) {
+async function subscribe(page: Page, leads: boolean) {
+  if (leads && (await follows(page, [...subscribed, 'feed', 'leadgen'])))
+    return { comments: true, referrals: true };
+  if (leads && (await follows(page, [...subscribed, 'leadgen'])))
+    return { comments: false, referrals: true };
   const comments = await follows(page, [...subscribed, 'feed']);
   return { comments, referrals: comments || (await follows(page, subscribed)) };
 }
@@ -187,8 +191,11 @@ async function keep(
   key: string,
   renewed: boolean,
 ) {
-  const { referrals, comments } = await subscribe(page);
   const access = await lastingKey(graph, key, page);
+  const { referrals, comments } = await subscribe(
+    page,
+    process.env.CRM_META_WORKSPACE_ID === workspace && !!access.granted?.includes('leads_retrieval'),
+  );
   const linked = page.instagram_business_account;
   const refused = await scoped(actor, workspace, async (tx) => {
     const over = await recordNew(tx, workspace, integration, inbox, !renewed && 'channel');

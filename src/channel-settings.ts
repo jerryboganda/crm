@@ -22,7 +22,7 @@ import {
 } from './channel-checks.ts';
 import type { ChannelKind } from './channels.ts';
 import { Chatwoot, ChatwootError } from './chatwoot.ts';
-import { chatwootPublic, chatwootServer, metaSignIn, pagesSignIn, telegramApi } from './config.ts';
+import { allowsMeta, chatwootPublic, chatwootServer, metaSignIn, pagesSignIn, telegramApi } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { senderIdentity } from './email.ts';
 import { historyFor, requestHistory, type HistoryImport } from './history.ts';
@@ -408,7 +408,7 @@ async function signIn(actor: string, workspace: string, action: SignIn) {
     workspace,
     async (tx) => {
       await requireOwner(tx, workspace, actor);
-      if (!metaSignIn()) throw new ClientError(409, 'signInOff');
+      if (!allowsMeta(workspace) || !metaSignIn()) throw new ClientError(409, 'signInOff');
       if (!action.channel) await assertRoom(tx, workspace, 'number');
       const { rows } = await tx.query<{ external_id: string; phone_use: NumberPlan['use'] | null }>(
         "select external_id,phone_use from channels where id=$1 and kind='whatsapp' and archived_at is null",
@@ -656,8 +656,8 @@ export async function channelSettings(
       return {
         ready: !!(await credentialsFor(tx, workspace, 'chatwoot', 'api'))?.secrets[0],
         /** The one address where Meta lets people sign in. */
-        signIn: metaSignIn() ? origin : null,
-        pageSignIn: pagesSignIn() ? origin : null,
+        signIn: allowsMeta(workspace) && metaSignIn() ? origin : null,
+        pageSignIn: allowsMeta(workspace) && pagesSignIn() ? origin : null,
         channels: listed,
         access: managedKinds.map((kind): ChannelAccess => {
           const row = access.rows.find((one) => one.kind === kind);

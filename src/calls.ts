@@ -4,7 +4,7 @@ import { audit, inScope, isColleague, mayHold, membership, teamOf, worksInbox } 
 import { stopAgent } from './ai/agent-chat.ts';
 import { requireOwner } from './channel-account.ts';
 import { Chatwoot } from './chatwoot.ts';
-import { chatwootPublic, chatwootServer, metaGraph } from './config.ts';
+import { allowsMeta, chatwootPublic, chatwootServer, metaGraph } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError, uuid } from './http.ts';
 import { channelFields, conversationFor, type Channel } from './inbound.ts';
@@ -79,7 +79,7 @@ export async function callSecrets(workspace: string, channel: string) {
     verify: string;
     phone: string;
   };
-  return { ...held, secret: held.secret ?? process.env.CRM_META_APP_SECRET ?? '' };
+  return { ...held, secret: held.secret ?? (allowsMeta(workspace) ? process.env.CRM_META_APP_SECRET : undefined) ?? '' };
 }
 
 /** The address Meta delivers this line's events to while staff answer its calls here. */

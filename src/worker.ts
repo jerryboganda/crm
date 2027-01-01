@@ -1,4 +1,5 @@
 import { Client } from 'pg';
+import { importLead } from './meta-leads.ts';
 import { expireCall } from './calls.ts';
 import { setTimeout as wait } from 'node:timers/promises';
 import { answerFailed, watchAnswer } from './ai/handover.ts';
@@ -65,6 +66,7 @@ export const handlers: Record<string, Handler> = {
   'channel.remove': removeChannel,
   'channel.tell': tellRemoved,
   'meta.check': checkGrant,
+  'meta.lead': importLead,
   'comment.look': lookAtPost,
   'comment.answer': answerComment,
   'comment.act': actOnComment,

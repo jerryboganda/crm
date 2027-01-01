@@ -74,6 +74,11 @@ export function telegramApi(env: Env = process.env) {
   if (own && env.NODE_ENV !== 'production' && new URL(own).hostname === '127.0.0.1') return own;
   return 'https://api.telegram.org';
 }
+export function allowsMeta(workspace: unknown) {
+  const target = process.env.CRM_META_WORKSPACE_ID;
+  return !target || (typeof workspace === 'string' && workspace === target);
+}
+
 /** Lets a client connect a number by signing in with Meta. The message server holds the same app and secret. */
 export function metaSignIn(env: Env = process.env) {
   const { CRM_META_APP_ID: app, CRM_META_CONFIG_ID: config, CRM_META_APP_SECRET: secret } = env;

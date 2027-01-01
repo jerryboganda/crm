@@ -1,5 +1,8 @@
 import { createHmac } from 'node:crypto';
 import { z } from 'zod';
+import { channelAtMeta } from './channels.ts';
+import { scoped } from './db.ts';
+import { takeLeads } from './meta-leads.ts';
 import { takeComments } from './comment-events.ts';
 import { ClientError, rawBody } from './http.ts';
 import { endGrants, metaSecret, notePhone } from './meta-access.ts';
@@ -42,6 +45,38 @@ const delivery = z.looseObject({
     }),
   ),
 });
+async function scopedEntries({ object, entry }: z.infer<typeof delivery>, workspace: string) {
+  const accepted: typeof entry = [];
+  await scoped('', workspace, async (tx) => {
+    for (const item of entry) {
+      if (object === 'page' || object === 'instagram') {
+        const home = await channelAtMeta(tx, object === 'page' ? 'messenger' : 'instagram', item.id);
+        if (home?.workspace_id !== workspace) continue;
+        const grant = await tx.query(
+          'select 1 from meta_grants where channel_id=$1 and ended_at is null',
+          [home.channel_id],
+        );
+        if (grant.rows.length) accepted.push(item);
+      } else if (object === 'whatsapp_business_account') {
+        for (const change of item.changes ?? []) {
+          if (change.field === 'account_update') continue;
+          const phone = z.object({ metadata: z.object({ display_phone_number: z.string() }) }).safeParse(change.value);
+          if (!phone.success) continue;
+          const number = '+' + phone.data.metadata.display_phone_number.replace(/\D/g, '');
+          const home = await channelAtMeta(tx, 'whatsapp', number);
+          if (home?.workspace_id !== workspace) continue;
+          const grant = await tx.query(
+            'select 1 from meta_grants where channel_id=$1 and account=$2 and ended_at is null',
+            [home.channel_id, item.id],
+          );
+          if (grant.rows.length) accepted.push({ ...item, changes: [change] });
+        }
+      }
+    }
+  });
+  return accepted;
+}
+
 const accountUpdate = z.looseObject({
   event: z.string(),
   waba_info: z.looseObject({ waba_id: id.optional(), partner_app_id: id.optional() }).optional(),
@@ -73,6 +108,15 @@ export async function receiveMeta(request: Request) {
         else if (event === 'ACCOUNT_OFFBOARDED' || event === 'ACCOUNT_RECONNECTED')
           await notePhone(account, event === 'ACCOUNT_OFFBOARDED', time ? new Date(time * 1000) : new Date());
       }
-  await takeComments(object, entry);
-  return { status: (await takeMessages(object, entry, raw)) ? 'received' : 'duplicate' };
+  const target = process.env.CRM_META_WORKSPACE_ID;
+  const entries = target ? await scopedEntries({ object, entry }, target) : entry;
+  if (object === 'page') await takeLeads(entries);
+  await takeComments(object, entries);
+  if (target && object === 'whatsapp_business_account') {
+    for (const item of entries)
+      await takeMessages(object, [item], JSON.stringify({ object, entry: [item] }));
+    return { status: 'received' };
+  }
+  const body = target ? JSON.stringify({ object, entry: entries }) : raw;
+  return { status: (await takeMessages(object, entries, body)) ? 'received' : 'duplicate' };
 }

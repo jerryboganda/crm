@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { audit } from './access.ts';
 import type { ChannelKind } from './channels.ts';
 import { Chatwoot, type Inbox } from './chatwoot.ts';
-import { chatwootServer, metaGraph, metaSignIn } from './config.ts';
+import { allowsMeta, chatwootServer, metaGraph, metaSignIn } from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { ClientError, rawBody } from './http.ts';
 import { addressesOf } from './identity.ts';
@@ -48,7 +48,7 @@ export async function recordGrant(
        where g.ended_at is null and ($4 or g.account<>excluded.account)`,
     [integration, String(inbox.id), account, renewed],
   );
-  if (!metaSignIn()) return;
+  if (!allowsMeta(workspace) || !metaSignIn()) return;
   const { rows } = await tx.query<{ channel_id: string }>(
     `update meta_grants g set checked_at=now(),person=case when not $3 then g.person end from channels c
      where (c.workspace_id,c.id)=(g.workspace_id,g.channel_id) and c.integration_id=$1 and c.external_id=$2
@@ -74,7 +74,7 @@ const verdict = z.object({
 /** Asks Meta whose key a channel uses. A key of an app that was removed ends the connection here as well. */
 export async function checkGrant({ workspace_id: workspace, subject: channel }: Job) {
   const app = metaSignIn();
-  if (!app) return;
+  if (!app || !allowsMeta(workspace)) return;
   const found = await scoped('', workspace, async (tx) => {
     const { rows } = await tx.query<{ external_id: string; opened: string }>(
       `select c.external_id,g.opened_at::text opened from meta_grants g join channels c on (c.workspace_id,c.id)=(g.workspace_id,g.channel_id)
@@ -167,9 +167,10 @@ export async function endGrants(
       madeBefore.toISOString(),
     ]),
   );
-  for (const { workspace_id, channel_id } of rows)
+  const affected = rows.filter((row) => allowsMeta(row.workspace_id));
+  for (const { workspace_id, channel_id } of affected)
     await scoped('', workspace_id, (tx) => endGrant(tx, workspace_id, channel_id, how, request));
-  return rows.length;
+  return affected.length;
 }
 
 /** A number whose app is set up again on a phone gets no messages here until Meta joins it again, or the owner does. */
@@ -180,7 +181,7 @@ export async function notePhone(account: string, off: boolean, at: Date) {
       at.toISOString(),
     ]),
   );
-  for (const { workspace_id, channel_id } of rows)
+  for (const { workspace_id, channel_id } of rows.filter((row) => allowsMeta(row.workspace_id)))
     await scoped('', workspace_id, (tx) =>
       tx.query(
         `update channels set phone_off=$2,phone_news_at=$3,
@@ -249,7 +250,7 @@ async function checkAll() {
   const { rows } = await scoped('', '', (tx) =>
     tx.query<Grant>('select workspace_id,channel_id from meta_grants_open()'),
   );
-  for (const { workspace_id, channel_id } of rows)
+  for (const { workspace_id, channel_id } of rows.filter((row) => allowsMeta(row.workspace_id)))
     await scoped('', workspace_id, (tx) => enqueue(tx, workspace_id, 'meta.check', channel_id));
 }
 
