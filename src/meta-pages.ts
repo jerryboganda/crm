@@ -66,10 +66,23 @@ async function graph<Out>(
   } catch {
     throw new ClientError(503, 'signInUnknown');
   }
-  if (!answer.ok)
+  if (!answer.ok) {
+    if (process.env.CRM_META_WORKSPACE_ID && (path === 'oauth/access_token' || path === 'me/accounts')) {
+      const result = z
+        .object({ error: z.object({ code: z.number(), error_subcode: z.number().optional() }) })
+        .safeParse(await answer.json().catch(() => null));
+      console.warn(
+        'Meta Page login',
+        path,
+        answer.status,
+        result.data?.error.code,
+        result.data?.error.error_subcode,
+      );
+    }
     throw answer.status < 500 && answer.status !== 429
       ? new ClientError(409, 'signInRefused')
       : new ClientError(503, 'signInUnknown');
+  }
   const said = shape.safeParse(await answer.json().catch(() => null));
   if (!said.success) throw new ClientError(503, 'signInUnknown');
   return said.data;
@@ -81,6 +94,7 @@ async function keyFor(code: string) {
   const { access_token } = await graph(z.object({ access_token: z.string().min(1) }), 'oauth/access_token', {
     client_id: app,
     client_secret: metaSecret(),
+    ...(process.env.CRM_META_WORKSPACE_ID && { redirect_uri: '' }),
     code,
   });
   return access_token;
