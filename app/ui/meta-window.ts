@@ -2,7 +2,10 @@ import type { ChannelSettings } from '../../src/channel-settings';
 
 type Facebook = {
   init(options: object): void;
-  login(done: (answer: { authResponse?: { code?: string } | null }) => void, options: object): void;
+  login(
+    done: (answer: { authResponse?: { code?: string; accessToken?: string } | null }) => void,
+    options: object,
+  ): void;
 };
 declare global {
   interface Window {

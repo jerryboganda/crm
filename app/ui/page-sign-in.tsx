@@ -12,7 +12,17 @@ import { SearchBox, State } from './toolbar';
 type Step = 'loading' | 'ready' | 'waiting' | 'reading' | 'choosing' | 'joining' | 'closed' | 'blocked';
 
 /** Connects a Page and the Instagram account behind it, or signs in again for one that is already here. */
-export function PageSignIn({ app, config, version }: { app: string; config: string; version: string }) {
+export function PageSignIn({
+  app,
+  config,
+  version,
+  useToken,
+}: {
+  useToken?: boolean;
+  app: string;
+  config: string;
+  version: string;
+}) {
   const t = useText();
   const [step, setStep] = useState<Step>('loading');
   const [problem, setProblem] = useState('');
@@ -67,11 +77,11 @@ export function PageSignIn({ app, config, version }: { app: string; config: stri
     setStep('waiting');
     window.FB!.login(
       (answer) => {
-        const code = answer.authResponse?.code;
+        const code = useToken ? answer.authResponse?.accessToken : answer.authResponse?.code;
         if (code) signedIn(code);
         else stop(t.pageStop);
       },
-      { config_id: config, response_type: 'code', override_default_response_type: true },
+      { config_id: config, response_type: useToken ? 'token' : 'code', override_default_response_type: true },
     );
   }
 

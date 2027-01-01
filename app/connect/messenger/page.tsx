@@ -14,5 +14,12 @@ export default async function Page({
   if (!allowsMeta((await searchParams).workspace)) notFound();
   const meta = pagesSignIn();
   if (!meta) notFound();
-  return <PageSignIn app={meta.app} config={meta.config} version={graphVersion} />;
+  return (
+    <PageSignIn
+      useToken={!!process.env.CRM_META_WORKSPACE_ID}
+      app={meta.app}
+      config={meta.config}
+      version={graphVersion}
+    />
+  );
 }

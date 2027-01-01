@@ -67,7 +67,10 @@ async function graph<Out>(
     throw new ClientError(503, 'signInUnknown');
   }
   if (!answer.ok) {
-    if (process.env.CRM_META_WORKSPACE_ID && (path === 'oauth/access_token' || path === 'me/accounts')) {
+    if (
+      process.env.CRM_META_WORKSPACE_ID &&
+      (path === 'debug_token' || path === 'oauth/access_token' || path === 'me/accounts')
+    ) {
       const result = z
         .object({ error: z.object({ code: z.number(), error_subcode: z.number().optional() }) })
         .safeParse(await answer.json().catch(() => null));
@@ -91,10 +94,20 @@ async function graph<Out>(
 /** Trades the code from Meta's window, which works once, for the key of the person who signed in. */
 async function keyFor(code: string) {
   const { app } = pagesSignIn()!;
+  if (process.env.CRM_META_WORKSPACE_ID) {
+    const { data } = await graph(
+      z.object({ data: z.object({ app_id: z.string(), is_valid: z.boolean(), type: z.string() }) }),
+      'debug_token',
+      { input_token: code },
+      { token: app + '|' + metaSecret() },
+    );
+    if (!data.is_valid || data.app_id !== app || data.type !== 'USER')
+      throw new ClientError(409, 'signInRefused');
+    return code;
+  }
   const { access_token } = await graph(z.object({ access_token: z.string().min(1) }), 'oauth/access_token', {
     client_id: app,
     client_secret: metaSecret(),
-    ...(process.env.CRM_META_WORKSPACE_ID && { redirect_uri: '' }),
     code,
   });
   return access_token;
