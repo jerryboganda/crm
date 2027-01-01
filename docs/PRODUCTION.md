@@ -228,5 +228,7 @@ Migrations run forward only. Take a dump before upgrading. An upgrade is one tra
 | `184-platform-management` | Additive. The earlier app runs on this schema and ignores the new tables. Assistants lose their access and waiting operations stay as they are until the newer app returns. Operators are no longer made to use an authenticator |
 | `185-microsoft-mail` | Additive. The earlier app does not read or send Microsoft 365 mailboxes: letters stay at Microsoft, and replies written on such a chat are stored and not delivered. Disconnect those mailboxes first, or answer from Outlook meanwhile |
 | `186-whatsapp-calls` | Additive. The earlier app does not answer calls and cannot pass deliveries on: switch calls off on every number before going back, or Meta keeps delivering to an address that refuses |
+| `187-live-conversation-notify` | No table changes. The notice about a chat that changed hands says more, and the earlier app ignores the extra part |
+| `188-ai-providers` | Adds tables and takes away the rule of one linked account for each provider. The earlier app ignores the accounts of the service, so a business that they served is without AI help unless it has a service of its own. It cannot link an OpenCode account until the newer app returns. It sends features that use Claude Code, Codex, Cline or Kilo Code to OpenCode, so switch those to another source and disconnect these accounts first |
 
 Going back one release and forward again was rehearsed on the private copy, with made-up data. It has not been done with real clients on it.

@@ -160,6 +160,8 @@ const table: Record<string, Entry> = {
   ],
   'GET operator': ['operator'],
   'POST operator': ['operator'],
+  'GET operator/ai': ['operator'],
+  'POST operator/ai': ['operator'],
   'GET operator/businesses': ['operator'],
   'POST operator/businesses': ['operator'],
   'GET operator/examples': ['operator'],
@@ -487,6 +489,7 @@ const kinds: Record<string, string> = {
   'sharing id': 'subject',
   'stages id': 'stage',
   'stages to': 'stage',
+  'ai/linked id': 'linked',
   'ai/topics id': 'topic',
   'comments/topics topic': 'commentTopic',
   'sales request': 'ownerChange',
@@ -1036,7 +1039,7 @@ async function business(mark: string) {
       'post',
     ],
     ...['correction', 'campaign', 'invoice', 'invitation', 'stage', 'signIn', 'template'],
-    ...['adAccount', 'set', 'advert', 'birthday', 'reminder', 'step', 'rule', 'run', 'offer'],
+    ...['adAccount', 'set', 'advert', 'birthday', 'reminder', 'step', 'rule', 'run', 'offer', 'linked'],
   ];
   const ids: Ids = Object.fromEntries(names.map((name) => [name, crypto.randomUUID()]));
   const now = new Date();
@@ -1106,6 +1109,10 @@ async function business(mark: string) {
     name_en: `${mark} topic`,
     name_ar: `${mark} topic`,
     about: `${mark} about`,
+  });
+  await own(at, 'linked_accounts', {
+    ...{ id: ids.linked, provider: 'kilo', credential_kind: 'api_key', label: 'Gateway account' },
+    ...{ secret: 'none', connected_by: owner.id },
   });
   await own(at, 'approved_answers', {
     ...{ id: crypto.randomUUID(), answer_id: ids.answer, version: 1, kind: 'faq', title: `${mark} title` },
@@ -1451,6 +1458,9 @@ async function attacksOf(name: string, mine: Ids, theirs: Ids, wanted = (_kind: 
  * the same answer as for one that is hidden, settled or not there at all.
  */
 const otherwise: Record<string, string> = {
+  // Pausing or refreshing an account that this business does not have is answered like having none.
+  'POST ai/linked pause id': '409 aiNotConnected',
+  'POST ai/linked refresh id': '409 aiNotConnected',
   // A run that is over or not there can be judged no more, and stopping one changes nothing.
   'POST ai/tests judge run': '409 agentTestOver',
   'POST ai/tests mark run': '409 agentTestOver',

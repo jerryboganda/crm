@@ -132,24 +132,17 @@ async function notReady(tx: Transaction) {
   if (!rows[0].approved || !rows[0].profile) return 'agentNotReady';
   return (await currentPasses(tx, true)).size ? null : 'agentTestDue';
 }
-/** Whether the pool behind the agent reply feature can reach a model now, whatever the on/off switch says. */
-const isConnected = async (tx: Transaction) => {
+/** How the pool behind the agent reply feature stands now, whatever the on/off switch says. A paused pool is connected. */
+async function poolNow(tx: Transaction): Promise<{ connected: boolean; paused: boolean }> {
   const now = await featureNow(tx, 'agent_reply');
-  if (now.enabled) return now.usable;
-  // The platform pool is only in force with a route; the client's own row may simply be off until a switch turns it on.
-  if ((await effectivePool(tx)) === 'platform') return false;
-  return (await featureUsability(tx, { ...(await featureRow(tx, 'agent_reply')), enabled: true })).usable;
-};
-
-const poolPaused = async (tx: Transaction) => {
-  const now = await featureNow(tx, 'agent_reply');
-  if (now.enabled) return now.reason === 'aiPaused';
-  if ((await effectivePool(tx)) === 'platform') return false;
-  return (
-    (await featureUsability(tx, { ...(await featureRow(tx, 'agent_reply')), enabled: true })).reason ===
-    'aiPaused'
-  );
-};
+  // The platform pool is only in force with a route. The client's own row may simply be off until a switch turns it on.
+  const { usable, reason } =
+    now.enabled || (await effectivePool(tx)) === 'platform'
+      ? now
+      : await featureUsability(tx, { ...(await featureRow(tx, 'agent_reply')), enabled: true });
+  const paused = reason === 'aiPaused';
+  return { connected: usable || paused, paused };
+}
 
 async function read(tx: Transaction): Promise<Omit<AgentTopics, 'mayEdit'>> {
   const { rows: teams } = await tx.query<{ id: string; name: string }>(
@@ -158,8 +151,7 @@ async function read(tx: Transaction): Promise<Omit<AgentTopics, 'mayEdit'>> {
   return {
     mode: await agentMode(tx),
     modes: ['off', 'drafts', ...((await notReady(tx)) ? [] : (['automatic'] as const))],
-    connected: await isConnected(tx),
-    paused: await poolPaused(tx),
+    ...(await poolNow(tx)),
     topics: await readTopics(tx),
     teams,
   };
@@ -168,8 +160,9 @@ async function read(tx: Transaction): Promise<Omit<AgentTopics, 'mayEdit'>> {
 async function switchTo(tx: Transaction, workspace: string, actor: string, mode: Mode) {
   const before = await agentMode(tx);
   if (mode !== 'off') {
-    if (!(await isConnected(tx))) throw new ClientError(409, 'aiNotConnected');
-    if (await poolPaused(tx)) throw new ClientError(409, 'aiPaused');
+    const pool = await poolNow(tx);
+    if (!pool.connected) throw new ClientError(409, 'aiNotConnected');
+    if (pool.paused) throw new ClientError(409, 'aiPaused');
     // Prices, policies and links that were offered from outside are read by the client before anything answers alone.
     if (mode === 'automatic' && before !== 'automatic') {
       const { rows } = await tx.query(

@@ -54,6 +54,16 @@ export function takesTurns(test: typeof import('@playwright/test').test, turn = 
   test.afterAll(() => client.end());
 }
 
+/** The platform's AI accounts serve every business, so a spec that connects some takes them away again. */
+export async function emptyPlatformPool() {
+  await asOwner('delete from ai_usage where platform_account_id is not null');
+  await asOwner('delete from platform_ai_accounts');
+  await asOwner('delete from platform_ai_sign_ins');
+  await asOwner(
+    'update platform_ai_settings set default_provider=null,default_model_id=null,default_effort=null',
+  );
+}
+
 export async function operator(name: string) {
   const user = await person(name);
   await asOwner('insert into operators (user_id) values ($1)', [user.id]);

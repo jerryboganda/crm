@@ -3,8 +3,12 @@ import { writeFileSync } from 'node:fs';
 import { ar, en } from '../app/language';
 import { fill } from '../app/fill';
 import { fakeAiCli } from './fake-ai-cli';
+import { takesTurns } from './people';
 import { aiCliPort, aiCliToken } from '../playwright.config';
 import { checkScreen } from './screens';
+
+// The stand-in for the CLI helper has one port, and the service's own accounts would serve this business as well.
+takesTurns(test);
 
 const languages = [
   ['en', 'light', en],

@@ -2857,6 +2857,211 @@ export const content = {
       ],
     },
   },
+  'ops-ai': {
+    pages: {
+      accounts: {
+        title: 'plAi',
+        nav: 'dials',
+        frame: 'console',
+        blocks: [
+          {
+            card: 'plAiAccounts',
+            at: 'accounts',
+            parts: [
+              { text: 'plAiNoAccounts', quiet: true, unless: 'connected' },
+              {
+                rows: [
+                  {
+                    icon: 'plug',
+                    title: w('Anthropic API', 'Anthropic API'),
+                    note: w('Claude Code, 3 models', 'Claude Code، 3 نماذج'),
+                    state: ['good', 'isConnected'],
+                  },
+                ],
+                when: 'connected',
+              },
+              { field: 'plAiKeyField', fill: 'key', at: 'key', unless: 'connected' },
+              { button: 'plAiKeyButton', main: true, at: 'connect', unless: 'connected' },
+            ],
+          },
+          {
+            card: 'plAiDefaultTitle',
+            at: 'default',
+            when: 'connected',
+            parts: [
+              {
+                choice: 'plAiModel',
+                chosen: 'model',
+                options: [
+                  { at: 'small', label: w('Small model', 'نموذج صغير') },
+                  { at: 'large', label: w('Large model', 'نموذج كبير') },
+                ],
+              },
+              { button: 'plAiSaveDefault', at: 'save', when: 'model', unless: 'saved' },
+              { state: ['good', w('Saved', 'تم الحفظ')], when: 'saved' },
+            ],
+          },
+        ],
+      },
+      clients: {
+        title: 'plAi',
+        nav: 'dials',
+        frame: 'console',
+        blocks: [
+          {
+            card: 'plAiClientsTitle',
+            parts: [
+              {
+                rows: [
+                  {
+                    icon: 'building',
+                    title: w('Noor Home', 'نور هوم'),
+                    note: 'plAiUnassigned',
+                    unless: 'done',
+                  },
+                  {
+                    icon: 'building',
+                    title: w('Noor Home', 'نور هوم'),
+                    note: 'plAiRoutingOwn',
+                    when: 'done',
+                  },
+                ],
+                at: 'client',
+              },
+              { button: 'plAiEdit', icon: 'edit', at: 'edit', unless: 'editing' },
+              {
+                choice: 'plAiPool',
+                chosen: 'pool',
+                when: 'editing',
+                options: [
+                  { at: 'platform', label: 'plAiPoolPlatform' },
+                  { at: 'own', label: 'plAiPoolOwn' },
+                ],
+              },
+              { button: 'plAiSaveRouting', main: true, at: 'route', when: 'editing' },
+            ],
+          },
+        ],
+      },
+    },
+    start: { page: 'accounts' },
+    scenes: [
+      {
+        say: w(
+          'Connect an account of your own first. Use a key where you can: a provider may limit a personal sign-in that serves your clients.',
+          'اربط حسابًا لك أولًا. استخدم مفتاحًا إن أمكن، فقد يقيّد المزود تسجيل دخول شخصيًا يخدم عملاءك.',
+        ),
+        show: { key: w('demo-key-7Q2x', 'demo-key-7Q2x') },
+        look: 'key',
+        press: 'connect',
+        then: { connected: true },
+      },
+      {
+        say: w(
+          'Choose the model that answers by default, then save. From then on it serves every client you have not set yourself.',
+          'اختر النموذج الذي يجيب افتراضيًا ثم احفظ. يخدم بعدها كل عميل لم تضبطه بنفسك.',
+        ),
+        show: { model: 'large' },
+        look: 'default',
+        press: 'save',
+        then: { saved: true },
+      },
+      {
+        say: w(
+          'One client can have something else. “{plAiPoolPlatform}” counts in their plan, and only you can change it.',
+          'يمكن أن يختلف عميل واحد. «{plAiPoolPlatform}» يُحسب في خطته، وأنت وحدك من يغيّره.',
+        ),
+        show: { page: 'clients' },
+        look: 'client',
+        press: 'edit',
+        then: { editing: true, pool: 'platform' },
+      },
+      {
+        say: w(
+          'With “{plAiPoolOwn}” the client links and pays for their own accounts, and decides everything in their settings.',
+          'مع «{plAiPoolOwn}» يربط العميل حساباته ويدفع لها، ويقرر كل شيء في إعداداته.',
+        ),
+        look: 'own',
+        press: 'own',
+        then: { pool: 'own' },
+      },
+    ],
+    practice: {
+      start: { page: 'accounts' },
+      tasks: [
+        {
+          ask: w(
+            'Connect an account with a key. Any word will do here.',
+            'اربط حسابًا بمفتاح. تكفي أي كلمة هنا.',
+          ),
+          press: 'connect',
+          into: 'key',
+          writes: w('The box for the key is still empty.', 'ما زالت خانة المفتاح فارغة.'),
+          hint: w(
+            'Write in “{plAiKeyField}”, then press “{plAiKeyButton}”.',
+            'اكتب في «{plAiKeyField}» ثم اضغط «{plAiKeyButton}».',
+          ),
+          then: { connected: true },
+        },
+        {
+          ask: w('Choose the small model for everybody.', 'اختر النموذج الصغير للجميع.'),
+          press: 'small',
+          hint: w('The models stand under “{plAiDefaultTitle}”.', 'النماذج تحت «{plAiDefaultTitle}».'),
+          then: { model: 'small' },
+        },
+        {
+          ask: w('Save it.', 'احفظه.'),
+          press: 'save',
+          hint: w('Press “{plAiSaveDefault}”.', 'اضغط «{plAiSaveDefault}».'),
+          then: { saved: true, page: 'clients', editing: true, pool: 'platform' },
+        },
+        {
+          ask: w(
+            'Noor Home wants to use their own accounts. Choose that.',
+            'تريد نور هوم استخدام حساباتها. اختر ذلك.',
+          ),
+          press: 'own',
+          hint: w('Choose “{plAiPoolOwn}”.', 'اختر «{plAiPoolOwn}».'),
+          then: { pool: 'own' },
+        },
+        {
+          ask: w('Save the choice for this client.', 'احفظ الاختيار لهذا العميل.'),
+          press: 'route',
+          hint: w('Press “{plAiSaveRouting}”.', 'اضغط «{plAiSaveRouting}».'),
+          then: { editing: false, done: true },
+        },
+      ],
+    },
+    real: {
+      href: '/operator/ai',
+      stops: [
+        {
+          at: '{plAiAccounts}',
+          say: w(
+            'Several accounts of one provider are tried from the top. Each one has buttons to move it, pause it, refresh its models or disconnect it.',
+            'تُجرَّب حسابات المزود الواحد من الأعلى. لكل حساب أزرار لتحريكه أو إيقافه مؤقتًا أو تحديث نماذجه أو فصله.',
+          ),
+          wait: w('Wait until the page has loaded.', 'انتظر حتى تكتمل الصفحة.'),
+        },
+        {
+          at: '{plAiDefaultTitle}',
+          say: w(
+            'While nothing is set here, clients keep using their own AI.',
+            'ما دام لا شيء محددًا هنا، يبقى العملاء على ذكائهم الخاص.',
+          ),
+          wait: w('Wait until the page has loaded.', 'انتظر حتى تكتمل الصفحة.'),
+        },
+        {
+          at: '{plAiClientsTitle}',
+          say: w(
+            'Open a client to choose whose AI answers. You can also give one feature another model, or go back with “{plAiReset}”.',
+            'افتح عميلًا لتختار أي ذكاء يجيب. يمكنك أيضًا إعطاء ميزة واحدة نموذجًا آخر، أو العودة عبر «{plAiReset}».',
+          ),
+          wait: w('Wait until the page has loaded.', 'انتظر حتى تكتمل الصفحة.'),
+        },
+      ],
+    },
+  },
   'ops-assistants': {
     pages: {
       home: {

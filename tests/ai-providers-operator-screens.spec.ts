@@ -1,7 +1,7 @@
 import { expect, test, type Browser, type Locator, type Page, type TestInfo } from '@playwright/test';
 import { fill } from '../app/fill';
 import { ar, en } from '../app/language';
-import { asOwner, takesTurns } from './people';
+import { asOwner, emptyPlatformPool, takesTurns } from './people';
 import { fakeAiCli } from './fake-ai-cli';
 import { aiCliPort, aiCliToken } from '../playwright.config';
 import { checkScreen } from './screens';
@@ -64,12 +64,7 @@ for (const [locale, theme, t] of [
       const staff = await someone(browser, info, locale, theme);
       const client = await someone(browser, info, locale, theme);
       // The platform pool is shared by every workspace, so this test starts from an empty pool.
-      await asOwner('delete from ai_usage');
-      await asOwner('delete from platform_ai_accounts');
-      await asOwner('delete from platform_ai_sign_ins');
-      await asOwner(
-        'update platform_ai_settings set default_provider=null,default_model_id=null,default_effort=null',
-      );
+      await emptyPlatformPool();
       const operator = await staff.join('Service Staff');
       await asOwner('insert into operators (user_id) values ($1)', [operator.id]);
       const { page } = staff;
@@ -140,5 +135,6 @@ for (const [locale, theme, t] of [
       expect(client.problems).toEqual([]);
     } finally {
       await fake.stop();
+      await emptyPlatformPool();
     }
   });

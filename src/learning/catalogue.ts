@@ -248,6 +248,7 @@ export const lessons = [
   lesson('ops-look', 'console', '/operator/look', operator),
   lesson('ops-examples', 'console', '/operator/examples', operator),
   lesson('ops-policy', 'console', '/operator/policy', operator),
+  lesson('ops-ai', 'console', '/operator/ai', operator),
   lesson('ops-assistants', 'console', '/operator/assistants', operator),
   lesson('ops-approvals', 'console', '/operator/approvals', operator),
   lesson('ops-payments', 'console', '/operator/approvals', operator),

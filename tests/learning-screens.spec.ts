@@ -103,8 +103,15 @@ for (const look of looks) {
     await next(page, t).click();
     await expect(title(t.welcomeLessons)).toBeVisible();
     await screen('welcome-lessons');
+    // The server builds the lesson page, and the address that keeps this, when they are asked for the first time.
+    const kept = page.waitForResponse(
+      (answer) => answer.url().endsWith('/api/learning') && answer.request().method() === 'POST',
+    );
     await page.getByRole('button', { name: t.welcomeBegin }).click();
-    await expect(page.getByRole('heading', { name: t.learn_today, level: 1 })).toBeVisible();
+    await expect(page.getByRole('heading', { name: t.learn_today, level: 1 })).toBeVisible({
+      timeout: 30_000,
+    });
+    expect((await kept).ok()).toBe(true);
     await page.goto('/today');
     await expect(page.getByRole('heading', { name: t.today, level: 1 })).toBeVisible();
     await expect(page.getByText(fill(t.learnRow, { name: t.learn_today }))).toBeVisible();

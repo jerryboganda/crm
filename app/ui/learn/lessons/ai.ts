@@ -245,8 +245,8 @@ export const content = {
         {
           at: '{aiLinkedTitle}',
           say: w(
-            'You can link an OpenCode account here. Its use is outside your monthly limits, unless you switch on “{aiFallback}”. “{aiLinkedPause}” stops it for a while.',
-            'يمكنك ربط حساب OpenCode هنا. استخدامه خارج حدودك الشهرية، إلا إذا شغّلت «{aiFallback}». ويوقفه «{aiLinkedPause}» لفترة.',
+            'You can link accounts of your own here. Several at one provider are tried from the top. Their use is outside your monthly limits, unless you switch on “{aiFallback}”.',
+            'يمكنك ربط حساباتك هنا. تُجرَّب حسابات المزود الواحد من الأعلى. استخدامها خارج حدودك الشهرية، إلا إذا شغّلت «{aiFallback}».',
           ),
           wait: w('The settings are still loading.', 'ما زالت الإعدادات تُحمَّل.'),
         },

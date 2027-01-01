@@ -594,7 +594,6 @@ function ClientRow({ client, value, ai }: { client: ClientRoutingView; value: Op
           {routingWords(client, value, t)}
           {client.overrides > 0 ? ` · ${fill(t.plAiOverrideCount, { count: String(client.overrides) })}` : ''}
         </span>
-        {open && !detail && <Skeleton rows={3} label={t.loading} />}
         {open && detail && (
           <ClientForm
             client={client}
@@ -614,7 +613,7 @@ function ClientRow({ client, value, ai }: { client: ClientRoutingView; value: Op
       </div>
       <div className="actions">
         <Fold label={t.plAiEdit} icon="edit" open={open} onToggle={toggle}>
-          {!detail && <Skeleton rows={3} label={t.loading} />}
+          {open && !detail && <Skeleton rows={3} label={t.loading} />}
         </Fold>
       </div>
     </li>

@@ -62,6 +62,7 @@ const pages: Record<string, readonly Learner[] | typeof itself> = {
   '/learn/[lesson]': itself,
   '/learn/team': itself,
   '/operator': operator,
+  '/operator/ai': operator,
   '/operator/businesses': operator,
   '/operator/device': operator,
   '/operator/examples': operator,

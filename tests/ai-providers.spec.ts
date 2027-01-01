@@ -5,7 +5,7 @@ import { fakeAi } from './fake-ai';
 import { fakeAiCli } from './fake-ai-cli';
 import { fakeOpenCode } from './fake-opencode';
 import { fakeProviders } from './fake-providers';
-import { asOwner, operator, person, type User } from './people';
+import { asOwner, emptyPlatformPool, operator, person, takesTurns, type User } from './people';
 import { aiAction, aiSettings } from '../src/ai/settings';
 import { ask } from '../src/ai/gateway';
 import { featureAction, featureSettings } from '../src/ai/feature-settings';
@@ -42,28 +42,16 @@ import { accountOf, countUse } from '../src/platform/usage';
 
 const services: { stop: () => Promise<unknown> }[] = [];
 test.describe.configure({ timeout: 120_000 });
-/** The platform pool is shared by every workspace, so a spec that used it leaves the in-memory database clean for the next file in the same worker. */
-const clearPlatform = async () => {
-  await asOwner('delete from ai_usage');
-  await asOwner('delete from platform_ai_accounts');
-  await asOwner('delete from platform_ai_sign_ins');
-  await asOwner(
-    'update platform_ai_settings set default_provider=null,default_model_id=null,default_effort=null',
-  );
-};
 test.afterAll(async () => {
-  await clearPlatform();
+  await emptyPlatformPool();
   await Promise.all(services.map((service) => service.stop()));
 });
+// Called after the clean-up above, which then runs while the turn is still held.
+takesTurns(test);
 
 async function setup() {
   // Platform accounts and routing are shared by every workspace, so each test starts from an empty platform pool.
-  await asOwner('delete from ai_usage');
-  await asOwner('delete from platform_ai_accounts');
-  await asOwner('delete from platform_ai_sign_ins');
-  await asOwner(
-    'update platform_ai_settings set default_provider=null,default_model_id=null,default_effort=null',
-  );
+  await emptyPlatformPool();
   const cli = await fakeAiCli();
   services.push(cli);
   process.env.CRM_AI_CLI_URL = cli.url;

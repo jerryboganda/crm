@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { shop, type Shop } from './commerce';
 import { fakeAi } from './fake-ai';
 import { fakeOpenCode, type FakeOpenCode } from './fake-opencode';
-import { person } from './people';
+import { person, takesTurns } from './people';
 import { aiAction, aiSettings } from '../src/ai/settings';
 import { ask, listen } from '../src/ai/gateway';
 import { featureAction, featureSettings } from '../src/ai/feature-settings';
@@ -13,6 +13,9 @@ import { scoped } from '../src/db';
 
 const services: { stop: () => Promise<unknown> }[] = [];
 test.afterAll(() => Promise.all(services.map((service) => service.stop())));
+
+// While another spec sets an AI of the service, that one would serve these businesses too.
+takesTurns(test);
 
 async function openCode() {
   const fake = await fakeOpenCode();

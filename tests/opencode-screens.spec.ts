@@ -3,7 +3,11 @@ import { writeFileSync } from 'node:fs';
 import { ar, en } from '../app/language';
 import { fill } from '../app/fill';
 import { fakeOpenCode } from './fake-opencode';
+import { takesTurns } from './people';
 import { checkScreen } from './screens';
+
+// While another spec sets an AI of the service, that one would serve this business too.
+takesTurns(test);
 
 const languages = [
   ['en', 'light', en],

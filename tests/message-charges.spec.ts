@@ -152,7 +152,12 @@ test('PH-Q6 · messages sent on the phone or on the message server’s own scree
   const step = upgrade.slice(from, upgrade.indexOf('end $$;', from) + 7);
   const others = "where m.direction='outgoing'";
   expect(step).toContain(others);
-  await asOwner(step.replace(others, `${others} and m.workspace_id='${at.workspace}'`));
+  // It locks whole tables, which other specs are reading. It gives up well before the database would call that a deadlock
+  // and stop one of them instead, and then tries again.
+  const quick = step
+    .replace(others, `${others} and m.workspace_id='${at.workspace}'`)
+    .replace('begin', "begin\n  perform set_config('lock_timeout','300ms',true);");
+  await expect(() => asOwner(quick)).toPass({ timeout: 60_000 });
   const byMessage = (rows: Charge[]) => rows.sort((a, b) => a.message_id.localeCompare(b.message_id));
   expect(byMessage(await charges(at))).toEqual(byMessage(before));
 });

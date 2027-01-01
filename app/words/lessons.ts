@@ -902,6 +902,12 @@ const said: Record<LessonId, [name: string, why: string, nameAr: string, whyAr: 
     'اكتب قواعدك وتكاليفك',
     'يقبل العميل هذه الصياغة قبل أن يبدأ أي شيء.',
   ],
+  'ops-ai': [
+    'Choose whose AI serves a client',
+    'Your accounts or theirs, decided for each client.',
+    'اختر أي ذكاء اصطناعي يخدم العميل',
+    'حساباتك أو حساباته، تقرر ذلك لكل عميل.',
+  ],
   'ops-assistants': [
     'Connect an assistant',
     'Decide what each program may read and do.',

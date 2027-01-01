@@ -38,6 +38,7 @@ The whole history is in git. Each commit says what a person could do after it.
 | Script | What it does |
 | --- | --- |
 | `worker.mjs` | Everything that happens later: replies, reminders, comparisons, mail |
+| `ai-cli-server.mjs` | Runs the official command line programs of the AI providers for accounts that were linked by a sign-in |
 | `keeper.mjs` | Backups, test restores, watching the server and telling the operator |
 | `restore.mjs` | Brings one business back from a backup, or finishes the return of a whole server |
 | `migrate-postgres.mjs` | Brings a database up to date |
