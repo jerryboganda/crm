@@ -27,7 +27,8 @@ export async function numberOf(workspace: string, channel: string, removed = fal
   const inboxes = await new Chatwoot(chatwootServer()).inboxes(account, token);
   const inbox = inboxes.find((entry) => String(entry.id) === found.external_id);
   const config = providerConfig.safeParse(inbox?.provider_config);
-  const secret = config.data?.app_secret ?? (allowsMeta(workspace) ? process.env.CRM_META_APP_SECRET : undefined);
+  const secret =
+    config.data?.app_secret ?? (allowsMeta(workspace) ? process.env.CRM_META_APP_SECRET : undefined);
   return config.success && secret && inbox?.phone_number
     ? {
         config: config.data,

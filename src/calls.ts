@@ -79,7 +79,10 @@ export async function callSecrets(workspace: string, channel: string) {
     verify: string;
     phone: string;
   };
-  return { ...held, secret: held.secret ?? (allowsMeta(workspace) ? process.env.CRM_META_APP_SECRET : undefined) ?? '' };
+  return {
+    ...held,
+    secret: held.secret ?? (allowsMeta(workspace) ? process.env.CRM_META_APP_SECRET : undefined) ?? '',
+  };
 }
 
 /** The address Meta delivers this line's events to while staff answer its calls here. */

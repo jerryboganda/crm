@@ -22,7 +22,14 @@ import {
 } from './channel-checks.ts';
 import type { ChannelKind } from './channels.ts';
 import { Chatwoot, ChatwootError } from './chatwoot.ts';
-import { allowsMeta, chatwootPublic, chatwootServer, metaSignIn, pagesSignIn, telegramApi } from './config.ts';
+import {
+  allowsMeta,
+  chatwootPublic,
+  chatwootServer,
+  metaSignIn,
+  pagesSignIn,
+  telegramApi,
+} from './config.ts';
 import { origin, scoped, type Transaction } from './db.ts';
 import { senderIdentity } from './email.ts';
 import { historyFor, requestHistory, type HistoryImport } from './history.ts';

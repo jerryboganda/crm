@@ -52,15 +52,16 @@ async function scopedEntries({ object, entry }: z.infer<typeof delivery>, worksp
       if (object === 'page' || object === 'instagram') {
         const home = await channelAtMeta(tx, object === 'page' ? 'messenger' : 'instagram', item.id);
         if (home?.workspace_id !== workspace) continue;
-        const grant = await tx.query(
-          'select 1 from meta_grants where channel_id=$1 and ended_at is null',
-          [home.channel_id],
-        );
+        const grant = await tx.query('select 1 from meta_grants where channel_id=$1 and ended_at is null', [
+          home.channel_id,
+        ]);
         if (grant.rows.length) accepted.push(item);
       } else if (object === 'whatsapp_business_account') {
         for (const change of item.changes ?? []) {
           if (change.field === 'account_update') continue;
-          const phone = z.object({ metadata: z.object({ display_phone_number: z.string() }) }).safeParse(change.value);
+          const phone = z
+            .object({ metadata: z.object({ display_phone_number: z.string() }) })
+            .safeParse(change.value);
           if (!phone.success) continue;
           const number = '+' + phone.data.metadata.display_phone_number.replace(/\D/g, '');
           const home = await channelAtMeta(tx, 'whatsapp', number);
@@ -113,8 +114,7 @@ export async function receiveMeta(request: Request) {
   if (object === 'page') await takeLeads(entries);
   await takeComments(object, entries);
   if (target && object === 'whatsapp_business_account') {
-    for (const item of entries)
-      await takeMessages(object, [item], JSON.stringify({ object, entry: [item] }));
+    for (const item of entries) await takeMessages(object, [item], JSON.stringify({ object, entry: [item] }));
     return { status: 'received' };
   }
   const body = target ? JSON.stringify({ object, entry: entries }) : raw;

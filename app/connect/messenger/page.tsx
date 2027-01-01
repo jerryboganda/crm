@@ -6,7 +6,11 @@ import { PageSignIn } from '../../ui/page-sign-in';
 export const dynamic = 'force-dynamic';
 export const generateMetadata = titled('pageTitle');
 
-export default async function Page({ searchParams }: { searchParams: Promise<{ workspace?: string | string[] }> }) {
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ workspace?: string | string[] }>;
+}) {
   if (!allowsMeta((await searchParams).workspace)) notFound();
   const meta = pagesSignIn();
   if (!meta) notFound();

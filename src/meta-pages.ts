@@ -174,8 +174,7 @@ const follows = (page: Page, fields: string[]) =>
 async function subscribe(page: Page, leads: boolean) {
   if (leads && (await follows(page, [...subscribed, 'feed', 'leadgen'])))
     return { comments: true, referrals: true };
-  if (leads && (await follows(page, [...subscribed, 'leadgen'])))
-    return { comments: false, referrals: true };
+  if (leads && (await follows(page, [...subscribed, 'leadgen']))) return { comments: false, referrals: true };
   const comments = await follows(page, [...subscribed, 'feed']);
   return { comments, referrals: comments || (await follows(page, subscribed)) };
 }
