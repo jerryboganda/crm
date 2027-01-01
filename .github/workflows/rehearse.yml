@@ -1,0 +1,54 @@
+name: Rehearse the line to a server
+on:
+  push:
+    branches: ['check/**']
+permissions:
+  contents: read
+jobs:
+  rehearse:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - name: A stand-in for Docker, a real ssh server
+        run: |
+          shellcheck deploy/from-github.sh deploy/allow-github.sh || true
+          yq '.jobs.server.steps[0].run' .github/workflows/deploy.yml > "$RUNNER_TEMP/ask.sh"
+          bash -n "$RUNNER_TEMP/ask.sh"
+          which sshd || (sudo apt-get update && sudo apt-get install -y openssh-server)
+          sudo ssh-keygen -A
+          sudo systemctl start ssh || sudo /usr/sbin/sshd
+          printf '%s\n' '#!/bin/sh' 'echo "docker $*" >> /tmp/calls' 'case "$*" in' '*"image inspect"*) exit 1;;' \
+            '*" exec "*) sed -n "s/^CRM_VERSION=//p" env/compose.env;;' '*" up "*) sleep 3;;' 'esac' | sudo tee /usr/local/bin/docker > /dev/null
+          sudo chmod 755 /usr/local/bin/docker
+          hash -r
+          mkdir -p /tmp/stack/env && cp deploy/* /tmp/stack/
+          echo "CRM_VERSION=71e5fa33" > /dev/null
+          old=$(git ls-remote origin refs/heads/main | cut -f1)
+          git fetch -q --depth=5 origin main && before=$(git rev-parse origin/main~1)
+          echo "CRM_VERSION=$before" > /tmp/stack/env/compose.env
+          echo 'CRM_CHATWOOT_PLATFORM_TOKEN=x' > /tmp/stack/env/app.env
+          rm /tmp/stack/github.git -rf
+          mkdir -p ~/.ssh && printf 'ssh-ed25519 AAAAkeep someone-else' > ~/.ssh/authorized_keys
+          chmod go-w ~ ; (cd /tmp/stack && sh allow-github.sh) > "$RUNNER_TEMP/shown"
+          sed 's/PRIVATE KEY/KEY (stand-in)/; /^[A-Za-z0-9+\/=]\{60,\}$/d' "$RUNNER_TEMP/shown"
+          cat ~/.ssh/authorized_keys; echo "main=$old" >> "$GITHUB_ENV"
+      - name: Ask it
+        run: |
+          shown="$RUNNER_TEMP/shown"
+          export HOST=127.0.0.1 LOGIN PORT= HOST_KEY KEY
+          LOGIN=$(grep -A1 '^CRM_DEPLOY_USER' "$shown" | tail -1)
+          HOST_KEY=$(grep -A1 '^CRM_DEPLOY_HOST_KEY' "$shown" | tail -1)
+          KEY=$(sed -n '/BEGIN/,/END/p' "$shown")
+          ask() { echo "--- $REQUEST ($1)"; GITHUB_ACTIONS= bash -e "$RUNNER_TEMP/ask.sh" | sed 's/^::/shown: ::/'; echo "exit ${PIPESTATUS[0]}"; }
+          REQUEST=check; export REQUEST; ask good
+          REQUEST='id; cat /etc/passwd' ask 'another command'
+          REQUEST="deploy $(git rev-parse HEAD)" ask 'not on main'
+          REQUEST="deploy $main" ask good
+          REQUEST=check ask 'after'
+          HOST_KEY='ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJ1111111111111111111111111111111111111111111' REQUEST=check ask 'wrong host key'
+          KEY='-----BEGIN' REQUEST=check ask 'broken key'
+          ssh-keygen -q -t ed25519 -N '' -f "$RUNNER_TEMP/other"; KEY=$(cat "$RUNNER_TEMP/other") REQUEST=check ask 'strange key'
+          PORT=2299 REQUEST=check ask 'no answer'
+          KEY= REQUEST=check ask 'missing'
+          cat /tmp/calls; ls -la /tmp/stack; cat /tmp/stack/from-github.log

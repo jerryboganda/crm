@@ -3,9 +3,8 @@
 name: Deploy
 on:
   push:
-    branches: [main]
+    branches: ['check/**']
     # These change nothing that runs.
-    paths-ignore: ['docs/**', 'anti-slop/**', 'output/**', '**.md']
   workflow_dispatch:
     inputs:
       what:
