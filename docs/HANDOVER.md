@@ -70,7 +70,7 @@ Files that people send are in a private file store beside the database. The data
 
 One server, one command, and containers with fixed limits. A reverse proxy stands in front and is not part of this recipe.
 
-- [OPERATIONS.md](OPERATIONS.md): installing, updating, watching, backups, keys and what to do when something stops.
+- [OPERATIONS.md](OPERATIONS.md): installing, updating by hand or [from GitHub](OPERATIONS.md#deploying-by-itself), watching, backups, keys and what to do when something stops.
 - [PRODUCTION.md](PRODUCTION.md): every setting, and which update can be undone without a backup.
 - [PROVIDERS.md](PROVIDERS.md): what Meta, mail, AI and Stripe need.
 - [RUNBOOK_DISCONNECTED_INBOX.md](RUNBOOK_DISCONNECTED_INBOX.md): a channel without a connection, step by step. The steps are also [in Arabic](RUNBOOK_DISCONNECTED_INBOX.ar.md).
