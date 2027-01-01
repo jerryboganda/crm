@@ -1,0 +1,30 @@
+name: Package CRM images
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  images:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+      - name: Build production images
+        run: |
+          set -euo pipefail
+          images=()
+          for target in app keeper ai-cli; do
+            name=conversation-sales
+            if [ "$target" != app ]; then name="$name-$target"; fi
+            docker build -f deploy/Dockerfile --target "$target" -t "$name:$GITHUB_SHA" .
+            images+=("$name:$GITHUB_SHA")
+          done
+          docker save "${images[@]}" | gzip -1 > "$RUNNER_TEMP/images.tar.gz"
+          sha256sum "$RUNNER_TEMP/images.tar.gz"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: crm-${{ github.sha }}
+          path: ${{ runner.temp }}/images.tar.gz
+          compression-level: 0
+          retention-days: 1
